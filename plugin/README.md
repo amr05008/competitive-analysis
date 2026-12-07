@@ -10,6 +10,20 @@ Competitive Analysis turns "competitive analysis of <company>" into an evidence-
 
 It researches companies, not people: no contact lookups and no enrichment of anyone.
 
+## Set it up
+
+- **Claude chat and Cowork:** after you add the plugin, open its page and connect its connector under **Connectors**, if it isn't connected already. There's no sign-in and nothing to paste. Then start a new chat.
+- **Claude Code:** nothing to do. It connects to the server by itself.
+
+The connector is what dates the homepage and pricing changes and reads the job board. Without it you still get a teardown, built from Claude's own web tools, and the report's coverage gaps say what it couldn't check.
+
+## If something looks off
+
+- **The report says the plugin's server isn't connected:** connect it under **Connectors** on the plugin's page, then start a new chat.
+- **The report says the server is busy:** either its queue for the Wayback Machine was full, which clears in a few minutes, or it hit its daily cap on calls, which resets at 00:00 UTC. Either way the teardown finishes on Claude's own browsing and lists what it skipped.
+- **A company has no job board or no SEC filings in the report:** that's usually a finding, not a failure. The report lists the boards and names it tried.
+- **Anything else:** the support link below reaches me.
+
 ## What it sends and fetches
 
 The plugin is one skill plus one connector, its own server at `https://competitive-analysis.aaronmichaelroy.com/mcp`. No sign-in, no keys.

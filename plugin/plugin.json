@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "competitive-analysis",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Evidence-graded teardown of one company: positioning history, job-listing mining, contradictions, absence as evidence, and a label on every claim.",
   "author": {
     "name": "Aaron Roy",
@@ -95,7 +95,7 @@
         "commerce": false
       },
       "publication": {
-        "release_notes": "Competitive Analysis now has its own server. Four read-only tools pull the evidence that browsing alone kept missing: when a company's homepage and pricing copy changed (from Wayback Machine captures), its open roles from a public Greenhouse, Lever or Ashby board, Hacker News discussion by year, and SEC filings, including Form D fundraising notices. The tools only read free public sources, need no sign-in and keep no personal data. If the server is busy or down, the teardown still finishes with the app's own browsing and lists what it couldn't check."
+        "release_notes": "The plugin's README, which is its listing in Claude's directory, now says how to connect the plugin's server in Claude and what to do when a report says the server is busy or not connected. The method and the four tools are unchanged."
       }
     }
   }
