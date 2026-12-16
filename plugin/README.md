@@ -1,6 +1,6 @@
 # Competitive Analysis
 
-Competitive Analysis turns "competitive analysis of <company>" into an evidence-graded teardown. It dates when a company's homepage and pricing changed from Wayback Machine captures, reads its public job board for what it's actually building, counts Hacker News discussion by year, and checks SEC EDGAR for Form D fundraising notices. Every claim comes back with a link, a date and a VERIFIED, COMPANY-CLAIMED or ESTIMATE label, and the report ends with one of four verdicts: compelling, promising but unproven, structurally challenged, or unclear.
+Competitive Analysis turns "competitive analysis of <company>" into an evidence-graded teardown. It dates when a company's homepage and pricing changed from Wayback Machine captures, reads its public job board for what it's actually building, counts Hacker News discussion by year, and checks SEC EDGAR for Form D fundraising notices. Every material claim comes back with its source, a date and a VERIFIED, COMPANY-CLAIMED or ESTIMATE label, and a full teardown ends with one of four verdicts: compelling, promising but unproven, structurally challenged, or unclear. A question about one page gets a shorter read that ends with an assessment.
 
 ## Try it
 
@@ -10,14 +10,28 @@ Competitive Analysis turns "competitive analysis of <company>" into an evidence-
 
 It researches companies, not people: no contact lookups and no enrichment of anyone.
 
+## Set it up
+
+- **Claude chat and Cowork:** after you add the plugin, open its page and connect its connector under **Connectors**, if it isn't connected already. There's no sign-in and nothing to paste. Then start a new chat.
+- **Claude Code:** nothing to do. It connects to the server by itself when the plugin is enabled. If the tools are missing, check `/mcp`.
+
+The connector is what dates the homepage and pricing changes and reads the job board. Without it, as long as Claude has web access, you still get a teardown from whatever web tools it has, and the report's coverage gaps name the checks it couldn't make.
+
+## If something looks off
+
+- **The report says the plugin's server isn't connected:** in Claude chat and Cowork, connect it under **Connectors** on the plugin's page, then start a new chat. In Claude Code, check `/mcp`.
+- **The report says the server is busy:** if it names the daily limit, that resets at 00:00 UTC. Otherwise, try again later. Either way the teardown carries on with the checks it can still make and lists the rest under coverage gaps.
+- **The report found no job board or no SEC filings:** when the check ran to the end, that's a finding, not a failure, though not proof that none exist. The report says which boards and names it tried. A check that was blocked or never ran shows up under coverage gaps instead.
+- **Anything else:** the support link below reaches me.
+
 ## What it sends and fetches
 
 The plugin is one skill plus one connector, its own server at `https://competitive-analysis.aaronmichaelroy.com/mcp`. No sign-in, no keys.
 
-- **What the server receives:** only the page addresses, company names and domains a teardown asks about.
+- **What the server receives:** only what each tool needs: the page addresses, company or product names and domains a teardown asks about, plus options such as a date range, a US state for filings, or the ids of job postings from an earlier answer. It never gets your chat.
 - **What it reads:** free public sources only. That's the Wayback Machine (web.archive.org), the Greenhouse, Lever and Ashby job-board APIs and the company's own careers page (and one role page it links to), Hacker News search (hn.algolia.com), and SEC EDGAR.
-- **How archive requests travel:** the Wayback Machine rate-limits the network the server runs on, so its archive requests go through a small relay I run on Vercel. The relay logs nothing.
-- **What it keeps:** cached copies of the public pages it read, so a repeat call is quick, and a daily count of calls by tool and outcome. It keeps no personal data and doesn't log what you ask. A daily self-check on fixed test companies reports failures and a weekly count of calls to me.
+- **How archive requests travel:** the Wayback Machine rate-limits the network the server runs on, so its archive requests go through a small relay I run on Vercel. The relay's code logs nothing, and the address being looked up travels in the request body, so Vercel's own request log never shows it.
+- **What it keeps:** cached results from the public pages it read (titles, headings, prices, job postings, search results and filing details), stored under the address, name or domain asked about so a repeat call is quick, and a daily count of calls by tool and outcome. There are no user accounts, the call counts hold no inputs and no caller identifiers, and it doesn't log what you ask. The cache is the one place an input stays: it's keyed by the address, name or domain looked up, and it holds whatever those public pages said, so a name printed in a company's own heading can be in it. A daily self-check on fixed test companies reports failures and a weekly count of calls to me.
 - **On your side:** the skill also has Claude read public web pages with its own web tools.
 
 The server's code is public in [`server/`](https://github.com/amr05008/competitive-analysis/tree/main/server) and the relay's in [`relay/`](https://github.com/amr05008/competitive-analysis/tree/main/relay). Neither runs on your machine.

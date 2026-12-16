@@ -1,5 +1,5 @@
 ---
-version: 0.2.3
+version: 0.2.4
 name: Competitive Analysis
 subtitle: Research companies and URLs
 category: Business & Operations
@@ -28,6 +28,10 @@ This plugin researches companies, not people. To get the most from this plugin, 
 ## Release notes
 
 Newest first. Every upload needs a new version above and a matching heading here. The newest one goes out with that version.
+
+### 0.2.4
+
+The plugin's README, which is its listing in Claude's directory, now says how to connect the plugin's server in Claude and what to do when a report says the server is busy or not connected. The method and the four tools are unchanged.
 
 ### 0.2.3
 
