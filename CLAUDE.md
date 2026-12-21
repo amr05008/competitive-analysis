@@ -11,7 +11,10 @@ so 0.2 adds the plugin's own MCP server in `server/`, in production since 2026-1
 versions ship together, except 0.2.4, 0.2.5 and 0.2.6: Claude-only releases (two changes to
 `plugin/README.md`, Claude's listing, and one that moves files for Claude's directory), none
 of which changes what the ChatGPT zip carries, so ChatGPT stays on 0.2.3. **0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
-(`chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13`). Production now
+(`chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13`). **0.2.6 is live in
+Claude's plugin directory since 2026-12-21** (`claude.ai/customize/plugins/id/ddfbccf4-9d98-4320-9c83-653cd1d228b9%40anthropic-plugin-directory`),
+which follows `main`: a merge that changes `plugin/` is a candidate version, and Aaron
+publishes each one from claude.ai/directory/manage (auto-publish is off). Production now
 serves its users: ship server changes through `server/README.md` § Releases, staging and
 the live check first. Start at § Pick up here in
 `plans/next-steps-2026-10-05.md`. Formerly "Worry Or Not" (renamed 2026-10-11); plans and
