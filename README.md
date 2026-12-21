@@ -17,14 +17,15 @@ since 2026-11-17, and the Claude submission follows.
 
 - `listing/competitive-analysis-listing.md`: the store listing (name, subtitle, prompts,
   description, release notes). The one place to edit them.
-- `plugin/`: the plugin itself, and the only folder that ships. Everything below it is
-  what someone who installs the plugin gets.
-  - `plugin.json`: the portable manifest, for ChatGPT. Its listing fields are **generated**
-    from the listing file; the rest is edited by hand.
+- `plugin/`: the Claude plugin, the folder Claude's directory reads. Everything below it
+  is what someone who installs the plugin in Claude gets.
   - `.claude-plugin/plugin.json`: Claude's manifest. Its `version` and `displayName` come
-    from the listing file too; the rest is edited by hand.
-  - `mcp.json` (ChatGPT) and `.mcp.json` (Claude): the server, under the key
-    `competitive-analysis`, at its production URL. Only that URL is ever committed.
+    from the listing file; the rest is edited by hand.
+  - `.claude-plugin/icon.png`: the icon, and the only image in the folder. Claude's
+    directory refuses a new plugin that carries any other image, or text that names an
+    image file.
+  - `.mcp.json`: the server, under the key `competitive-analysis`, at its production URL.
+    Only that URL is ever committed.
   - `README.md`: what Claude's directory shows as the listing, including what the plugin
     sends and fetches.
   - `skills/teardown/SKILL.md`: the method, written for a model with a browser and
@@ -32,8 +33,13 @@ since 2026-11-17, and the Claude submission follows.
   - `skills/teardown/references/report-template.md`: the report contract, edited here
     like `SKILL.md`. Its first line still says it was generated from agent-skills, which
     was true until 2026-11-09; the next release removes it.
-  - `assets/`: icon and logo.
   - `LICENSE`: a copy of the root `LICENSE`; the build checks that they match.
+- `chatgpt/`: what only ChatGPT's package takes. The build adds `LICENSE` and `skills/`
+  from `plugin/`, and copies the icon in as `assets/logo.png`.
+  - `plugin.json`: the portable manifest. Its listing fields are **generated** from the
+    listing file; the rest is edited by hand.
+  - `mcp.json`: the server, as ChatGPT reads it, at the production URL.
+  - `assets/`: the small icon and the vector logo.
 - `scripts/build.sh`: regenerates the manifests' listing fields, checks the listing limits
   and vendor names, and has `scripts/package.py` write and check each host's package in
   `dist/`: the OpenAI upload zip, the Claude zip, and local test folders for both apps.

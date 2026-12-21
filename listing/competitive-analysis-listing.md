@@ -1,5 +1,5 @@
 ---
-version: 0.2.5
+version: 0.2.6
 name: Competitive Analysis
 subtitle: Research companies and URLs
 category: Business & Operations
@@ -9,7 +9,7 @@ prompts:
   - What does this pricing page signal? <url>
 ---
 
-The store listing for ChatGPT, and later Claude. Edit the properties above and the two sections below, then run `sh scripts/build.sh`. It copies this into `plugin.json`, refuses anything over the limits, and builds the upload zip.
+The store listing for ChatGPT, and later Claude. Edit the properties above and the two sections below, then run `sh scripts/build.sh`. It copies this into `chatgpt/plugin.json`, refuses anything over the limits, and builds the upload zip.
 
 Limits: name and subtitle 30 characters each, up to 3 prompts of 128 characters, description 4,000. The description goes out as plain text with its line breaks, so check how the dashboard shows it after an upload. Vendor names are fine here and on the site, never in the skill.
 
@@ -28,6 +28,10 @@ This plugin researches companies, not people. To get the most from this plugin, 
 ## Release notes
 
 Newest first. Every upload needs a new version above and a matching heading here. The newest one goes out with that version.
+
+### 0.2.6
+
+The plugin's files are rearranged for Claude's directory: its icon moved, and the files only ChatGPT uses now live outside the folder Claude reads. The method, the four tools and what the plugin sends are unchanged.
 
 ### 0.2.5
 

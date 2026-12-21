@@ -8,10 +8,12 @@
 #                                           pointed at staging; no OpenAI upload zip
 #
 # The plugin lives in plugin/, the folder Claude's directory lists (Decision 1, 2026-10-26).
+# ChatGPT's own files (its manifest, MCP file and assets) live in chatgpt/, because Claude's
+# directory refuses a plugin folder that carries them (2026-12-21).
 # plugin/skills/teardown/references/report-template.md, the report contract, is a source
 # file: edit it in plugin/, like SKILL.md. It was generated from amr05008/agent-skills until
 # 2026-11-09, and its first line still says so until the next release's first edit.
-# The listing fields in plugin/plugin.json are generated; edit
+# The listing fields in chatgpt/plugin.json are generated; edit
 # listing/competitive-analysis-listing.md (see scripts/listing.py).
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,16 +45,16 @@ cmp -s "$ROOT/LICENSE" "$PLUGIN/LICENSE" || { echo "build: plugin/LICENSE differ
 # 3. Packages. A version that's already tagged was already uploaded, so its upload zip
 # can't be rebuilt from different files: bump the version in the listing instead. Staging
 # writes no upload zip, so the tag doesn't apply to it.
-VERSION=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PLUGIN/plugin.json")
+VERSION=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/chatgpt/plugin.json")
 TAG="v$VERSION"
 if [ "$SERVER" = production ] && git -C "$ROOT" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   if [ "$(git -C "$ROOT" rev-parse "$TAG^{commit}")" != "$(git -C "$ROOT" rev-parse HEAD)" ] \
-     || [ -n "$(git -C "$ROOT" status --porcelain -- plugin)" ]; then
+     || [ -n "$(git -C "$ROOT" status --porcelain -- plugin chatgpt)" ]; then
     echo "build: $TAG was already uploaded; bump the version in the listing" >&2
     exit 4
   fi
 fi
 python3 "$ROOT/scripts/package.py" --server "$SERVER"
-if [ "$SERVER" = production ] && [ -n "$(git -C "$ROOT" status --porcelain -- plugin LICENSE listing)" ]; then
+if [ "$SERVER" = production ] && [ -n "$(git -C "$ROOT" status --porcelain -- plugin chatgpt LICENSE listing)" ]; then
   echo "build: uncommitted changes; commit before uploading so tag $TAG matches the zip"
 fi

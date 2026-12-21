@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Copy the store listing into plugin.json and check it against the directory's rules.
+"""Copy the store listing into chatgpt/plugin.json and check it against the directory's rules.
 
-Claude's manifest, .claude-plugin/plugin.json, gets the same version and display name; the
+Claude's manifest, plugin/.claude-plugin/plugin.json, gets the same version and display name; the
 rest of it is edited by hand.
 
 listing/competitive-analysis-listing.md is the one place the listing is edited (in Obsidian,
@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin"  # the folder Claude's directory lists (Decision 1, 2026-10-26)
 LISTING = Path(os.environ.get("LISTING", ROOT / "listing" / "competitive-analysis-listing.md"))
-MANIFEST = PLUGIN / "plugin.json"
+MANIFEST = ROOT / "chatgpt" / "plugin.json"  # ChatGPT's manifest, outside the folder Claude's directory reads
 CLAUDE_MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"  # gets version and displayName only
 PLUGIN_ID = "competitive-analysis"  # fixed for the life of the listing
 # Vendor names belong in the listing and on the site, never in a model-readable file.
@@ -170,7 +170,7 @@ def main():
     claude = json.loads(CLAUDE_MANIFEST.read_text(encoding="utf-8"))
     for path, m in ((MANIFEST, manifest), (CLAUDE_MANIFEST, claude)):
         if m.get("name") != PLUGIN_ID:
-            errors.append(f"{path.relative_to(PLUGIN)} name is {m.get('name')!r}; the plugin id must stay {PLUGIN_ID!r}")
+            errors.append(f"{path.relative_to(ROOT)} name is {m.get('name')!r}; the plugin id must stay {PLUGIN_ID!r}")
 
     if errors:
         print(f"listing: {LISTING.name} not copied into the manifests:", file=sys.stderr)
@@ -191,7 +191,7 @@ def main():
     claude["version"] = version
     claude["displayName"] = meta["name"]
     for path, m in ((MANIFEST, manifest), (CLAUDE_MANIFEST, claude)):
-        rel = path.relative_to(PLUGIN)
+        rel = path.relative_to(ROOT)
         if json.dumps(m, sort_keys=True) == before[path]:
             print(f"listing: {rel} already matches {LISTING.name} ({version})")
         else:

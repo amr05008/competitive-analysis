@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Assemble each host's package from plugin/, and check what each one may contain.
+"""Assemble each host's package from plugin/ and chatgpt/, and check what each one may contain.
 
-plugin/ holds both hosts' files. ChatGPT's upload takes plugin.json and mcp.json; Claude's
-takes .claude-plugin/, .mcp.json and README.md. Both take LICENSE, skills/ and assets/. The
+plugin/ is the Claude plugin, the folder Claude's directory reads: .claude-plugin/ (the
+manifest and the icon), .mcp.json, README.md, LICENSE and skills/. chatgpt/ holds what only
+ChatGPT's package takes: plugin.json, mcp.json and assets/. ChatGPT's package also takes
+LICENSE and skills/ from plugin/, and its assets/logo.png is a copy of the Claude icon.
+Claude's directory refuses a new plugin that carries an image other than its icon, or text
+that names an image file (2026-12-21), which is why ChatGPT's files aren't in plugin/. The
 committed MCP files carry only the production URL; a staging build swaps the URL in its
-outputs, never in plugin/. Packages take only files git tracks, and nothing in plugin/ is
-edited. Standard library only.
+outputs, never in the source folders. Packages take only files git tracks, and no source
+file is edited. Standard library only.
 
   python3 scripts/package.py [--server production|staging]
       production: dist/competitive-analysis-<v>.zip (OpenAI upload),
@@ -32,6 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin"
+CHATGPT_SRC = ROOT / "chatgpt"  # ChatGPT's manifest, MCP file and assets; never read by Claude's directory
 DIST = ROOT / "dist"
 LOCAL = ROOT / "local"  # Aaron's ChatGPT app mappings (local/chatgpt-app-<server>.json), git-ignored
 EVALS = ROOT / "evals"  # claude plugin eval cases, copied into dist/claude-local only
@@ -42,9 +47,13 @@ SERVERS = {
     "production": "https://competitive-analysis.aaronmichaelroy.com/mcp",
     "staging": "https://competitive-analysis-staging.aaronmichaelroy.com/mcp",
 }
-SHARED = ["LICENSE", "skills", "assets"]
-CHATGPT = ["plugin.json", "mcp.json", *SHARED]
+SHARED = ["LICENSE", "skills"]  # from plugin/, in both packages
+CHATGPT_OWN = ["plugin.json", "mcp.json", "assets"]  # from chatgpt/
+CHATGPT = [*CHATGPT_OWN, *SHARED]
 CLAUDE = [".claude-plugin", ".mcp.json", "README.md", *SHARED]
+ICON = ".claude-plugin/icon.png"  # the one image plugin/ may hold
+CHATGPT_LOGO = "assets/logo.png"  # ChatGPT's copy of it, added by the build
+CLAUDE_MANIFEST = ".claude-plugin/plugin.json"
 JUNK = {".DS_Store", "Thumbs.db", "desktop.ini", "__MACOSX"}
 APP_MAPPING = "./.app.json"
 CHECK_FAILED = 5
@@ -53,6 +62,10 @@ CHECK_FAILED = 5
 MAX_FILE_BYTES = 256 * 1024
 MAX_FILES = 512
 EXEMPT_FROM_SIZE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2", ".ttf", ".otf"}
+# What the directory's image rule covers. SVG is here although the checklist calls it text:
+# the refusal named no file, so the plugin carries none.
+IMAGES_AND_FONTS = EXEMPT_FROM_SIZE | {".svg", ".ico", ".bmp", ".avif", ".eot"}
+NAMES_AN_IMAGE = re.compile(r"[\w./-]*\.(?:png|jpe?g|gif|webp|svg|ico|bmp|avif|woff2?|ttf|otf|eot)\b", re.I)
 
 # claude.ai's upload refuses a skill whose description is empty, over this, or holds an XML tag.
 MAX_DESCRIPTION = 1024
@@ -108,13 +121,15 @@ def collect(names, base=PLUGIN, prefix="", tracked=None):
             else:
                 files[prefix + rel] = f.read_bytes()
     if stray:
-        raise PackageError("\n  - ".join([f"{len(stray)} file(s) in plugin/ aren't committed, so no package takes them; "
+        raise PackageError("\n  - ".join([f"{len(stray)} file(s) aren't committed, so no package takes them; "
                                           "git add or delete each:"] + [f"{s} isn't committed" for s in stray]))
     return files
 
 
-def plugin_files(names):
-    return collect(names, tracked={p.removeprefix("plugin/") for p in git_files("--", "plugin")})
+def source_files(names, base=PLUGIN):
+    """Committed files from plugin/ or chatgpt/."""
+    top = base.relative_to(ROOT).as_posix() + "/"
+    return collect(names, base, tracked={p.removeprefix(top) for p in git_files("--", top)})
 
 
 def with_url(raw, url):
@@ -128,7 +143,11 @@ def with_url(raw, url):
 
 
 def chatgpt_files(server, local):
-    files = plugin_files(CHATGPT)
+    files = source_files(CHATGPT_OWN, CHATGPT_SRC)
+    if CHATGPT_LOGO in files:
+        raise PackageError(f"chatgpt/{CHATGPT_LOGO} is committed; the build copies it from plugin/{ICON}")
+    files.update(source_files(SHARED))
+    files[CHATGPT_LOGO] = source_files([ICON])[ICON]
     files["mcp.json"] = with_url(files["mcp.json"], SERVERS[server])
     mapping = LOCAL / f"chatgpt-app-{server}.json"
     if local and mapping.is_file():
@@ -141,7 +160,7 @@ def chatgpt_files(server, local):
 
 
 def claude_files(server, local):
-    files = plugin_files(CLAUDE)
+    files = source_files(CLAUDE)
     files[".mcp.json"] = with_url(files[".mcp.json"], SERVERS[server])
     if local and EVALS.is_dir():
         names = [p.name for p in sorted(EVALS.iterdir()) if p.name != EVAL_RESULTS.split("/")[1]]
@@ -307,7 +326,7 @@ def check(files, links, folders, is_zip, server=None):
     problems = [f"{rel} is a symlink" for rel in links]
     names = set(files)
     tops = {rel.split("/")[0] for rel in [*names, *links, *folders]}
-    chatgpt, claude = "plugin.json" in names, ".claude-plugin/plugin.json" in names
+    chatgpt, claude = "plugin.json" in names, CLAUDE_MANIFEST in names
     if chatgpt and claude:
         return problems + ["carries both plugin.json and .claude-plugin/plugin.json; a package is for one host"]
     if not (chatgpt or claude):
@@ -327,6 +346,7 @@ def check(files, links, folders, is_zip, server=None):
     else:
         allowed = set(CLAUDE) | (set() if is_zip else {"evals"})
         others = {"plugin.json": "ChatGPT's; the Claude package leaves it out",
+                  "assets": "ChatGPT's; the Claude package's one image is " + ICON,
                   ".app.json": "ChatGPT's; the Claude package leaves it out"}
     handled_below = {".app.json"} if kind == "chatgpt" else set()
     for top in sorted(tops - allowed - handled_below):
@@ -339,7 +359,8 @@ def check(files, links, folders, is_zip, server=None):
         elif not is_junk(top):
             problems.append(f"{top} doesn't belong in a package")
 
-    required = ["LICENSE", "skills/teardown/SKILL.md", own_mcp] + (["README.md"] if kind == "claude" else [])
+    required = ["LICENSE", "skills/teardown/SKILL.md", own_mcp] + (
+        ["README.md", ICON] if kind == "claude" else [CHATGPT_LOGO, "assets/icon-small.svg"])
     problems += [f"{rel} is missing" for rel in required if rel not in names]
     for rel in sorted(names):
         if re.fullmatch(r"skills/[^/]+/SKILL\.md", rel):
@@ -347,10 +368,12 @@ def check(files, links, folders, is_zip, server=None):
     if own_mcp in names:
         check_mcp(files, own_mcp, kind, server, problems)
 
-    manifest_name = "plugin.json" if kind == "chatgpt" else ".claude-plugin/plugin.json"
+    manifest_name = "plugin.json" if kind == "chatgpt" else CLAUDE_MANIFEST
     manifest = parse(files, manifest_name, problems)
     if manifest is not None:
         problems += manifest_problems(manifest_name, manifest)
+    if kind == "claude":
+        problems += image_problems({rel: data for rel, data in files.items() if not rel.startswith("evals/")})
     if kind == "chatgpt" and isinstance(manifest, dict):
         declared, apps = openai_apps(manifest)
         if is_zip:
@@ -370,8 +393,42 @@ def check(files, links, folders, is_zip, server=None):
     return problems
 
 
+def image_problems(files):
+    """Claude's directory refuses a new plugin with an image or font other than its icon, or with
+    text that names an image file. The manifest's own icon field is the one mention allowed."""
+    problems = []
+    for rel in sorted(files):
+        if rel == ICON:
+            continue
+        if Path(rel).suffix.lower() in IMAGES_AND_FONTS:
+            problems.append(f"{rel} is an image or font; Claude's directory allows only {ICON}")
+            continue
+        try:
+            text = files[rel].decode("utf-8")
+        except UnicodeDecodeError:
+            problems.append(f"{rel} isn't text; Claude's directory can't check it")
+            continue
+        if rel == CLAUDE_MANIFEST:
+            try:
+                manifest = json.loads(text)
+            except ValueError:
+                continue  # reported with the manifest
+            if not isinstance(manifest, dict):
+                continue
+            icon = manifest.get("icon")
+            if icon != "./" + ICON:
+                problems.append(f"{rel}'s icon is {icon!r}; it must be {'./' + ICON!r}")
+            text = json.dumps({k: v for k, v in manifest.items() if k != "icon"})
+        for n, line in enumerate(text.splitlines(), 1):
+            named = NAMES_AN_IMAGE.search(line)
+            if named:
+                problems.append(f"{rel}:{n} names an image file ({named.group(0)}); Claude's directory then refuses the icon too")
+    return problems
+
+
 def check_listed_folder():
-    """plugin/ as Claude's directory reads it: the committed files, within the directory's limits."""
+    """plugin/ as Claude's directory reads it: the committed files, within the directory's limits.
+    Also chatgpt/'s committed manifest and MCP file."""
     problems, count = [], 0
     for entry in git_files("-s", "--", "plugin"):
         meta, rel = entry.split("\t", 1)
@@ -389,18 +446,27 @@ def check_listed_folder():
         problems.append(f"plugin/ has {count} files; over {MAX_FILES} holds every version for a reviewer")
     # The directory reads these from GitHub as they are, so only the production URL is ever committed,
     # and no manifest declares a server of its own or the app mapping.
-    for name, kind in (("mcp.json", "chatgpt"), (".mcp.json", "claude")):
+    for base, name, kind in ((CHATGPT_SRC, "mcp.json", "chatgpt"), (PLUGIN, ".mcp.json", "claude")):
         found = []
-        check_mcp({name: (PLUGIN / name).read_bytes()}, name, kind, "production", found)
-        problems += [f"plugin/{p}" for p in found]
-    for name in ("plugin.json", ".claude-plugin/plugin.json"):
+        check_mcp({name: (base / name).read_bytes()}, name, kind, "production", found)
+        problems += [f"{base.name}/{p}" for p in found]
+    for base, name in ((CHATGPT_SRC, "plugin.json"), (PLUGIN, CLAUDE_MANIFEST)):
         found = []
-        manifest = parse({name: (PLUGIN / name).read_bytes()}, name, found)
+        manifest = parse({name: (base / name).read_bytes()}, name, found)
         if manifest is not None:
             found += manifest_problems(name, manifest)
             if openai_apps(manifest)[0]:
                 found.append(f"{name} has extensions.com.openai.apps; the app mapping is never committed")
-        problems += [f"plugin/{p}" for p in found]
+        problems += [f"{base.name}/{p}" for p in found]
+    # The other host's files in plugin/ are what the directory refused on 2026-12-21.
+    tracked = [p.removeprefix("plugin/") for p in git_files("--", "plugin")]
+    for name in ("plugin.json", "mcp.json"):
+        if name in tracked:
+            problems.append(f"plugin/{name} is ChatGPT's; it lives in chatgpt/")
+    if ICON not in tracked:
+        problems.append(f"plugin/{ICON} is missing")
+    problems += [f"plugin/{p}" for p in image_problems(
+        {rel: (PLUGIN / rel).read_bytes() for rel in tracked if (PLUGIN / rel).is_file()})]
     return problems
 
 
@@ -415,7 +481,7 @@ def report(label, problems):
 
 
 def build(server):
-    version = json.loads((PLUGIN / "plugin.json").read_text(encoding="utf-8"))["version"]
+    version = json.loads((CHATGPT_SRC / "plugin.json").read_text(encoding="utf-8"))["version"]
     ok = report("plugin/", check_listed_folder())
     outputs = [
         (DIST / "chatgpt-local", chatgpt_files(server, local=True), write_dir),

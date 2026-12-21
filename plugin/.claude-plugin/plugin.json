@@ -1,7 +1,7 @@
 {
   "name": "competitive-analysis",
   "displayName": "Competitive Analysis",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Evidence-graded teardown of one company: positioning history, job-listing mining, contradictions, absence as evidence, and a label on every claim.",
   "author": {
     "name": "Aaron Roy",
@@ -17,7 +17,7 @@
     "competitor-research",
     "market-research"
   ],
-  "icon": "./assets/logo.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://aaronroy.com/competitive-analysis/",
   "supportUrl": "https://aaronroy.com/competitive-analysis/#support",
   "privacyPolicyUrl": "https://aaronroy.com/competitive-analysis/privacy/",
