@@ -11,7 +11,9 @@ Hacker News discussion and SEC filings. The server in `server/` has been live at
 `competitive-analysis.aaronmichaelroy.com` since 2026-10-26; the skill starts using it in
 0.2. 0.2.3 has been live in
 [ChatGPT's plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13)
-since 2026-11-17, and the Claude submission follows.
+since 2026-11-17, and 0.2.6 in
+[Claude's plugin directory](https://claude.ai/customize/plugins/id/ddfbccf4-9d98-4320-9c83-653cd1d228b9%40anthropic-plugin-directory)
+since 2026-12-21.
 
 ## Layout
 
