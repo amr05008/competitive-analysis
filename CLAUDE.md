@@ -8,8 +8,9 @@ a re-sync there. Nothing flows the other way except deliberate edits made here.
 0.1.0 was skills-only and never published. OpenAI stopped taking skills-only submissions,
 so 0.2 adds the plugin's own MCP server in `server/`, in production since 2026-10-26 at
 `competitive-analysis.aaronmichaelroy.com`, with staging alongside. The ChatGPT and Claude
-versions ship together, except 0.2.4 and 0.2.5: Claude-only releases that change `plugin/README.md`
-(Claude's listing, which the ChatGPT zip doesn't carry), so ChatGPT stays on 0.2.3. **0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
+versions ship together, except 0.2.4, 0.2.5 and 0.2.6: Claude-only releases (two changes to
+`plugin/README.md`, Claude's listing, and one that moves files for Claude's directory), none
+of which changes what the ChatGPT zip carries, so ChatGPT stays on 0.2.3. **0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
 (`chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13`). Production now
 serves its users: ship server changes through `server/README.md` § Releases, staging and
 the live check first. Start at § Pick up here in
@@ -25,16 +26,22 @@ session logs keep the old name as history.
   updating `marketplace.json`, whose entry points at `dist/chatgpt-local`, the build's local
   ChatGPT folder.
 - **`plugin/` is the plugin**: the folder Claude's directory lists (Decision 1, 2026-10-26),
-  and all that people who install it get. It holds both hosts' files: `plugin.json` and
-  `mcp.json` (ChatGPT), `.claude-plugin/plugin.json` and `.mcp.json` (Claude), `README.md`
+  and all that people who install it in Claude get. It holds `.claude-plugin/plugin.json`,
+  `.claude-plugin/icon.png` (the icon, and the only image) and `.mcp.json`, `README.md`
   (the Claude listing's description), `LICENSE` (a copy of the root one, which the build
-  checks), `skills/` and `assets/`. The server, relay, scripts and listing stay outside it,
+  checks) and `skills/`. The server, relay, scripts and listing stay outside it,
   so the directory never scans or ships them.
+- **`chatgpt/` holds what only ChatGPT's package takes**: `plugin.json`, `mcp.json` and
+  `assets/` (two SVGs). They were in `plugin/` until 0.2.6. Claude's directory refused
+  0.2.5 on 2026-12-21: a new plugin may carry no image or font but its icon, and no text
+  that names an image file. So nothing in `plugin/` may name an image except the manifest's
+  `icon` field, and the build checks it. ChatGPT's package gets `LICENSE` and `skills/`
+  from `plugin/`, and its `assets/logo.png` is the build's copy of the icon.
 - **Only the production URL is ever committed** in the two MCP files, under the server key
   `competitive-analysis`. `--server staging` swaps the URL in `dist/` only, and the build
-  fails if `plugin/` carries any other URL.
+  fails if `plugin/` or `chatgpt/` carries any other URL.
 - `scripts/package.py`, run by `build.sh`, writes each host's package from `plugin/` and
-  checks it, and checks `plugin/` against the directory's file limits. Production writes the
+  `chatgpt/` and checks it, and checks `plugin/` against the directory's file limits. Production writes the
   OpenAI upload zip and the Claude zip; both builds write `dist/chatgpt-local/` (what the
   ChatGPT app installs) and `dist/claude-local/` (what `claude plugin eval` runs, with
   `evals/` copied in). `local/` (git-ignored) holds Aaron's ChatGPT app mappings,
@@ -46,12 +53,12 @@ session logs keep the old name as history.
   not before, because it's in the 0.2.3 package.
 - The store listing's source is `listing/competitive-analysis-listing.md`: version, name,
   subtitle, category and prompts in its frontmatter, the description and release notes in its
-  body. `scripts/build.sh` (via `scripts/listing.py`) copies them into `plugin/plugin.json`
+  body. `scripts/build.sh` (via `scripts/listing.py`) copies them into `chatgpt/plugin.json`
   (and `version` and `displayName` into `plugin/.claude-plugin/plugin.json`),
   checks the directory's limits, the plugin id and vendor names in `plugin/skills/`, and zips
   the package into `dist/`. Never hand-edit `version`, `displayName`, `shortDescription`,
   `longDescription`, `category`, `defaultPrompt` or `publication.release_notes` in
-  `plugin.json`; the rest of `plugin.json` (URLs, icons, ids) is edited by hand. Aaron edits
+  `chatgpt/plugin.json`; the rest of it (URLs, icons, ids) is edited by hand. Aaron edits
   the listing in Obsidian: `listing/` is symlinked into his vault at
   `_areas/competitive-analysis/listing`, so only add frontmatter fields `listing.py` knows.
   The site pages' copy (project, privacy, terms) isn't here: it's

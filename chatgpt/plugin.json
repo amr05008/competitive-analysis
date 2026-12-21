@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "competitive-analysis",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Evidence-graded teardown of one company: positioning history, job-listing mining, contradictions, absence as evidence, and a label on every claim.",
   "author": {
     "name": "Aaron Roy",
@@ -95,7 +95,7 @@
         "commerce": false
       },
       "publication": {
-        "release_notes": "The plugin's README, which is its listing in Claude's directory, now says the skill can also use search, company-data and community tools you've connected, and what it sends them. The method and the four tools are unchanged."
+        "release_notes": "The plugin's files are rearranged for Claude's directory: its icon moved, and the files only ChatGPT uses now live outside the folder Claude reads. The method, the four tools and what the plugin sends are unchanged."
       }
     }
   }
