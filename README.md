@@ -51,7 +51,7 @@ since 2026-12-21.
 - `relay/`: a Vercel Function that makes the server's Wayback Machine requests, because the
   archive rate-limits Cloudflare's network. Never in the zip. See
   [`relay/README.md`](relay/README.md).
-- `evals/`: `claude plugin eval` cases (Hightouch, ZeroClick, and a mocked busy server).
+- `evals/`: `claude plugin eval` cases (Hightouch, ZeroClick, a mocked busy server, and mocked sources that refuse).
   The build copies them into `dist/claude-local/`; never in the zip.
 - `LICENSE`: MIT.
 
