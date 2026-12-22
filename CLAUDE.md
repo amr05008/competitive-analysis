@@ -8,7 +8,7 @@ a re-sync there. Nothing flows the other way except deliberate edits made here.
 0.1.0 was skills-only and never published. OpenAI stopped taking skills-only submissions,
 so 0.2 adds the plugin's own MCP server in `server/`, in production since 2026-10-26 at
 `competitive-analysis.aaronmichaelroy.com`, with staging alongside. The ChatGPT and Claude
-versions ship together, except 0.2.4, 0.2.5 and 0.2.6: Claude-only releases (two changes to
+versions ship together, except 0.2.4 to 0.2.7: Claude-only releases (three changes to
 `plugin/README.md`, Claude's listing, and one that moves files for Claude's directory), none
 of which changes what the ChatGPT zip carries, so ChatGPT stays on 0.2.3. **0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
 (`chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13`). **0.2.6 is live in

@@ -1,5 +1,5 @@
 ---
-version: 0.2.6
+version: 0.2.7
 name: Competitive Analysis
 subtitle: Research companies and URLs
 category: Business & Operations
@@ -28,6 +28,10 @@ This plugin researches companies, not people. To get the most from this plugin, 
 ## Release notes
 
 Newest first. Every upload needs a new version above and a matching heading here. The newest one goes out with that version.
+
+### 0.2.7
+
+The plugin's README, which is its listing in Claude's directory, says more plainly how archive requests travel: why they go through a relay, how many it sends, and that the relay only talks to the Wayback Machine. The method and the four tools are unchanged.
 
 ### 0.2.6
 
