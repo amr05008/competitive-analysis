@@ -124,7 +124,7 @@ The Claude loop uses the same staging build:
   loads the plugin twice. On Aaron's machines a plain teardown prompt goes to his private
   `house-teardown` skill, so name the plugin's skill (`/competitive-analysis:teardown`) and
   check which skill fired.
-- **Evals:** `evals/` holds three cases (Hightouch, ZeroClick, and server busy with a mocked
+- **Evals:** `evals/` holds four cases (Hightouch, ZeroClick, source refused, and server busy, the last two with a mocked
   server). After the staging build, run `claude plugin eval dist/claude-local --mocks record
   --allow-real-servers --allow-tools "mcp__plugin_competitive-analysis_competitive-analysis__*"
   WebFetch WebSearch --no-publish --judge-model sonnet --max-cost-usd 25 --trust-plugin`.
