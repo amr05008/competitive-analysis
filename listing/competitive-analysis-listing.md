@@ -31,7 +31,7 @@ Newest first. Every upload needs a new version above and a matching heading here
 
 ### 0.2.7
 
-When the Wayback Machine or another source turns a request away, the teardown now stops asking that source and names the refusal in its coverage gaps, where before it could try the same source another way. The plugin's README, which is its listing in Claude's directory, says more exactly how archive requests travel and how they're paced. The four tools are unchanged.
+When the Wayback Machine or another source turns a request away, the teardown now stops asking that source and names the refusal in its coverage gaps, where before it could try the same source another way. The plugin's README says more exactly how archive requests travel and how they're paced. The four tools are unchanged.
 
 ### 0.2.6
 
