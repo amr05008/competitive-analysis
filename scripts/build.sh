@@ -12,7 +12,7 @@
 # directory refuses a plugin folder that carries them (2026-12-21).
 # plugin/skills/teardown/references/report-template.md, the report contract, is a source
 # file: edit it in plugin/, like SKILL.md. It was generated from amr05008/agent-skills until
-# 2026-11-09, and its first line still says so until the next release's first edit.
+# 2026-11-09.
 # The listing fields in chatgpt/plugin.json are generated; edit
 # listing/competitive-analysis-listing.md (see scripts/listing.py).
 set -eu

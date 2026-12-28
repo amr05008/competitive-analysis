@@ -10,7 +10,9 @@ so 0.2 adds the plugin's own MCP server in `server/`, in production since 2026-1
 `competitive-analysis.aaronmichaelroy.com`, with staging alongside. The ChatGPT and Claude
 versions ship together, except 0.2.4, 0.2.5 and 0.2.6: Claude-only releases (two changes to
 `plugin/README.md`, Claude's listing, and one that moves files for Claude's directory), none
-of which changes what the ChatGPT zip carries, so ChatGPT stays on 0.2.3. **0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
+of which changes what the ChatGPT zip carries, so ChatGPT stays on 0.2.3. 0.2.7 changes
+`SKILL.md` (stop when a source refuses a request) and hasn't been uploaded to ChatGPT.
+**0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
 (`chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13`). **0.2.6 is live in
 Claude's plugin directory since 2026-12-21** (`claude.ai/customize/plugins/id/ddfbccf4-9d98-4320-9c83-653cd1d228b9%40anthropic-plugin-directory`),
 which follows `main`: a merge that changes `plugin/` is a candidate version, and Aaron
@@ -51,9 +53,7 @@ the old name as history.
   `local/chatgpt-app-<server>.json`, which go into `dist/chatgpt-local/` and nowhere else.
 - `plugin/skills/teardown/references/report-template.md` is the report contract, a source
   file here since 2026-11-09 (before that, `build.sh` generated it from agent-skills). Edit
-  it in a release like `SKILL.md`. Its first line still says
-  "Generated… Do not edit here"; remove that line with the first edit of the next release,
-  not before, because it's in the 0.2.3 package.
+  it in a release like `SKILL.md`.
 - The store listing's source is `listing/competitive-analysis-listing.md`: version, name,
   subtitle, category and prompts in its frontmatter, the description and release notes in its
   body. `scripts/build.sh` (via `scripts/listing.py`) copies them into `chatgpt/plugin.json`
@@ -123,12 +123,13 @@ The Claude loop uses the same staging build:
   loads the plugin twice. On Aaron's machines a plain teardown prompt goes to his private
   `house-teardown` skill, so name the plugin's skill (`/competitive-analysis:teardown`) and
   check which skill fired.
-- **Evals:** `evals/` holds three cases (Hightouch, ZeroClick, and server busy with a mocked
-  server). After the staging build, run `claude plugin eval dist/claude-local --mocks record
+- **Evals:** `evals/` holds four cases (Hightouch, ZeroClick, source refused, and server busy, the
+  last two with a mocked server). After the staging build, run `claude plugin eval dist/claude-local --mocks record
   --allow-real-servers --allow-tools "mcp__plugin_competitive-analysis_competitive-analysis__*"
   WebFetch WebSearch --no-publish --judge-model sonnet --max-cost-usd 25 --trust-plugin`.
   Runs are isolated from Aaron's plugins and skills and go one at a time (staging's archive
-  queue holds three); one pass of the three cases costs about $3, and `--runs 3 --ablation
+  queue holds three); one pass of the first three
+  cases (measured before source refused was added) costs about $3, and `--runs 3 --ablation
   with-without` (each case three times, with and without the plugin) about $16 and an hour.
   Results land in `dist/claude-local/evals/results/`, with each run's final message but not
   its tool calls. The traces are written in each run's scaffold folder, which `--keep-temp`

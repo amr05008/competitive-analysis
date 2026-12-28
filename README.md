@@ -33,8 +33,7 @@ since 2026-12-21.
   - `skills/teardown/SKILL.md`: the method, written for a model with a browser and
     whatever plugins the user connected.
   - `skills/teardown/references/report-template.md`: the report contract, edited here
-    like `SKILL.md`. Its first line still says it was generated from agent-skills, which
-    was true until 2026-11-09; the next release removes it.
+    like `SKILL.md`.
   - `LICENSE`: a copy of the root `LICENSE`; the build checks that they match.
 - `chatgpt/`: what only ChatGPT's package takes. The build adds `LICENSE` and `skills/`
   from `plugin/`, and copies the icon in as `assets/logo.png`.
@@ -51,7 +50,7 @@ since 2026-12-21.
 - `relay/`: a Vercel Function that makes the server's Wayback Machine requests, because the
   archive rate-limits Cloudflare's network. Never in the zip. See
   [`relay/README.md`](relay/README.md).
-- `evals/`: `claude plugin eval` cases (Hightouch, ZeroClick, and a mocked busy server).
+- `evals/`: `claude plugin eval` cases (Hightouch, ZeroClick, a mocked busy server, and mocked sources that refuse).
   The build copies them into `dist/claude-local/`; never in the zip.
 - `LICENSE`: MIT.
 
