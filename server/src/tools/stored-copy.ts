@@ -9,6 +9,9 @@ export type StoredCopyWindow = NonNullable<PageHistoryResult["stored_copy_window
 /** How the note starts when stored copies stand in for captures. The skill and the tests look for it. */
 export const STORED_COPY_USED = "the Wayback Machine gave no readable capture in this range, so stored_copy_windows";
 
+/** Bumped whenever what is cached, or how a copy is read, changes: an old entry can last 30 days. */
+const CACHE_PREFIX = "exa:v2:";
+
 const monthIndexOf = (day: string): number => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
 const firstOfMonth = (index: number): string =>
   `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}-01`;
@@ -49,7 +52,7 @@ export async function storedCopyWindows(
     dates.map(async (asOf) => {
       const { value } = await cached<{ copy: StoredCopy | null }>(
         cache,
-        `exa:${asOf}:${url}`,
+        `${CACHE_PREFIX}${asOf}:${url}`,
         asOf === today ? TTL_STORED_COPY_TODAY : TTL_STORED_COPY,
         async () => {
           const r = await source.read(url, asOf, signal);
@@ -76,20 +79,27 @@ export async function storedCopyWindows(
     }
     return { windows: [], notes };
   }
-  // A pair with no field in common says nothing, so it is left out rather than called unchanged.
+  // Each copy is compared with the nearest earlier one it shares a title or heading with, so a copy
+  // that shares neither doesn't hide a change between the copies on either side of it.
   const windows: StoredCopyWindow[] = [];
   for (let k = 1; k < readable.length; k++) {
-    const before = readable[k - 1];
     const after = readable[k];
-    const changed = storedCopyChanged(before.copy, after.copy);
-    if (changed !== null) windows.push({ from: before.asOf, to: after.asOf, source: "exa", changed, before: before.copy, after: after.copy });
+    for (let j = k - 1; j >= 0; j--) {
+      const before = readable[j];
+      const changed = storedCopyChanged(before.copy, after.copy);
+      if (changed === null) continue;
+      windows.push({ from: before.asOf, to: after.asOf, source: "exa", changed, before: before.copy, after: after.copy });
+      break;
+    }
   }
   if (!windows.length) {
     notes.push("Exa's stored copies of this page share no title or heading to compare");
     return { windows, notes };
   }
+  // Only the dates a window uses: a copy that was read and compared with nothing isn't claimed.
+  const used = [...new Set(windows.flatMap((w) => [w.from, w.to]))].sort();
   notes.unshift(
-    `${STORED_COPY_USED} compares the page's title and headings in Exa's stored copies as of ${readable.map((a) => a.asOf).join(", ")}; ` +
+    `${STORED_COPY_USED} compares the page's title and headings in Exa's stored copies as of ${used.join(", ")}; ` +
       "those are the dates asked about, not capture dates, a stored copy can't be opened by link, and no change between two dates can also mean no new copy was stored",
   );
   return { windows, notes };

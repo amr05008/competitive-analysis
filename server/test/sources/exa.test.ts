@@ -202,22 +202,40 @@ describe("exaStoredCopy", () => {
 });
 
 describe("callDeps", () => {
-  it("counts each Exa request against the call's subrequests, and stops at the limit", async () => {
-    const { fetcher, sent } = fakeExa(() => success("Pricing", PAGE));
-    const deps = callDeps(
+  const depsWith = async (fetcher: Fetcher, limit: number, admit: () => Promise<boolean>) =>
+    callDeps(
       {
         fetch: fetcher,
         archive: async (url) => ({ ok: false, reason: "not_found", url, detail: "unused" }),
         cache: await caches.open(`exa-${crypto.randomUUID()}`),
         now: () => 0,
-        storedCopy: (counted) => exaStoredCopy(counted, "KEY", yes),
+        storedCopy: (bare, reserve) => exaStoredCopy(bare, "KEY", admit, reserve),
       },
-      1,
+      limit,
       "test",
     );
+
+  it("counts each Exa request once against the call's subrequests", async () => {
+    const { fetcher, sent } = fakeExa(() => success("Pricing", PAGE));
+    const deps = await depsWith(fetcher, 10, yes);
     expect((await deps.storedCopy!.read("https://example.com/", "2026-09-01")).ok).toBe(true);
-    expect(deps.subrequests.used).toBe(1);
-    expect(await deps.storedCopy!.read("https://example.com/", "2026-07-01")).toEqual({ ok: false, detail: "this server's per-request limit was reached" });
-    expect(sent).toHaveLength(1);
+    expect([deps.subrequests.used, sent.length]).toEqual([1, 1]);
+  });
+
+  it("reads started together can't claim the same room: every admission is a request sent", async () => {
+    const { fetcher, sent } = fakeExa(() => success("Pricing", PAGE));
+    let admitted = 0;
+    const slow = async () => {
+      admitted++;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return true;
+    };
+    // Room for two requests, each with its cache write: the third and fourth find none.
+    const deps = await depsWith(fetcher, 3, slow);
+    const dates = ["2026-05-01", "2026-07-01", "2026-09-01", "2026-12-29"];
+    const answers = await Promise.all(dates.map((d) => deps.storedCopy!.read("https://example.com/", d)));
+    expect(answers.map((a) => a.ok)).toEqual([true, true, false, false]);
+    expect([admitted, sent.length]).toEqual([2, 2]);
+    expect(answers[3]).toEqual({ ok: false, detail: "this server's per-request limit was reached" });
   });
 });

@@ -22,8 +22,11 @@ export type ToolDeps = {
   storedCopy?: StoredCopySource;
 };
 
-/** What makeDeps hands callDeps: `storedCopy` is built here from the call's counted fetch. */
-export type RawDeps = Omit<ToolDeps, "subrequests" | "storedCopy"> & { storedCopy?: (fetch: Fetcher, room: () => boolean) => StoredCopySource };
+/**
+ * What makeDeps hands callDeps. `storedCopy` is built here from the call's bare fetch and a `reserve`
+ * that counts each of its requests against the call's subrequests before it is sent.
+ */
+export type RawDeps = Omit<ToolDeps, "subrequests" | "storedCopy"> & { storedCopy?: (fetch: Fetcher, reserve: () => boolean) => StoredCopySource };
 
 /**
  * One tool call's deps: `fetch` and `cache` counted against `limit` subrequests, and every cache key
@@ -35,8 +38,9 @@ export function callDeps(raw: RawDeps, limit: number, environment: string): Tool
   return {
     ...raw,
     fetch,
-    // Room for the request and its cache write, so a request that is sent is also cached.
-    storedCopy: raw.storedCopy?.(fetch, () => subrequests.left >= 2),
+    // Counted here, at once, with room left for the cache write that follows: a request that is sent
+    // is also cached. The fetch itself is the bare one, so it isn't counted twice.
+    storedCopy: raw.storedCopy?.(raw.fetch, () => subrequests.left >= 2 && subrequests.take()),
     cache: callCache(raw.cache, environment, subrequests),
     subrequests,
   };

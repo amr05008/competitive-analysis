@@ -117,6 +117,29 @@ describe("storedCopyWindows", () => {
     expect(r.notes).toEqual(["Exa's stored copies of this page share no title or heading to compare"]);
   });
 
+  it("a copy sharing no field with its neighbours doesn't hide a change between them", async () => {
+    const t = (title: string): StoredCopy => ({ title, headline: "", subheadings: [] });
+    const odd: StoredCopy = { title: "", headline: "Plans", subheadings: [] };
+    const at = {
+      "2026-05-01": { ok: true, copy: t("Old") },
+      "2026-07-01": { ok: true, copy: odd },
+      "2026-09-01": { ok: true, copy: t("New") },
+      "2026-12-29": { ok: true, copy: t("New") },
+    } as const;
+    const four = (await storedCopyWindows(fakeSource(at), await freshCache(), URL_, RANGE, NOW))!;
+    expect(four.windows.map((w) => [w.from, w.to, w.changed])).toEqual([
+      ["2026-05-01", "2026-09-01", true],
+      ["2026-09-01", "2026-12-29", false],
+    ]);
+    // The note names the dates compared, not the one that was read and set aside.
+    expect(four.notes[0]).toContain("as of 2026-05-01, 2026-09-01, 2026-12-29;");
+    expect(four.notes[0]).not.toContain("2026-07-01");
+
+    const { "2026-12-29": _dropped, ...three } = at;
+    const r = (await storedCopyWindows(fakeSource(three), await freshCache(), URL_, RANGE, NOW))!;
+    expect(r.windows.map((w) => [w.from, w.to, w.changed])).toEqual([["2026-05-01", "2026-09-01", true]]);
+  });
+
   it("hands the call's deadline to every read", async () => {
     const seen: (AbortSignal | undefined)[] = [];
     const signal = new AbortController().signal;

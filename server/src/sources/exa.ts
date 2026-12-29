@@ -87,18 +87,19 @@ function answerOf(body: unknown): StoredCopyOutcome | null {
 
 /**
  * Exa's /contents with `snapshotAsOf`, on the server's own key. `admit` is asked before each request and
- * answers false once the day's cap is spent; `room`, when given, says whether this call may still make a
- * request, and is asked first so a request that can't be sent doesn't spend the day's allowance. A
- * failure's detail holds the status and Exa's own tag and nothing else: Exa's messages can repeat the
+ * answers false once the day's cap is spent. `reserve`, when given, claims this call's room for the
+ * request before anything is awaited and answers false when there is none, so reads started together
+ * can't each count the same room and a request that can't be sent doesn't spend the day's allowance.
+ * A failure's detail holds the status and Exa's own tag and nothing else: Exa's messages can repeat the
  * address that was asked about. Only a response this code recognizes is an answer; anything else, a
  * redirect included, is a failure, so an outage is never taken for a page with no stored copy.
  */
-export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Promise<boolean>, room?: () => boolean): StoredCopySource {
+export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Promise<boolean>, reserve?: () => boolean): StoredCopySource {
   return {
     async read(url, asOf, signal) {
       const late: StoredCopyOutcome = { ok: false, detail: "this call ran out of time" };
       if (signal?.aborted) return late;
-      if (room && !room()) return { ok: false, detail: "this server's per-request limit was reached" };
+      if (reserve && !reserve()) return { ok: false, detail: "this server's per-request limit was reached" };
       let allowed: boolean;
       try {
         allowed = await admit();
