@@ -18,7 +18,7 @@ export function outcomeOf(result: ToolResult): Outcome {
 /**
  * The daily call cap and the usage counts, in the Limits object's SQLite.
  * A "day" is a UTC calendar day. `calls` holds how many calls each day
- * admitted; `usage` holds a count per day, tool and outcome, and nothing else:
+ * admitted, and `stored_copy` how many requests went to Exa; `usage` holds a count per day, tool and outcome, and nothing else:
  * no inputs, no addresses, no identifiers.
  */
 export class UsageStore {
@@ -33,6 +33,9 @@ export class UsageStore {
     this.#cap = cap;
     sql.exec("CREATE TABLE IF NOT EXISTS calls (day TEXT PRIMARY KEY, n INTEGER NOT NULL)");
     sql.exec(
+      "CREATE TABLE IF NOT EXISTS stored_copy (day TEXT PRIMARY KEY, n INTEGER NOT NULL)",
+    );
+    sql.exec(
       "CREATE TABLE IF NOT EXISTS usage (day TEXT NOT NULL, tool TEXT NOT NULL, outcome TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, tool, outcome))",
     );
   }
@@ -46,6 +49,15 @@ export class UsageStore {
     return true;
   }
 
+  /** Counts one stored-copy request and returns true while today's are under `cap`; a refusal isn't counted. */
+  admitStoredCopy(cap: number): boolean {
+    const day = utcDay(this.#now());
+    const row = this.#sql.exec<{ n: number }>("SELECT n FROM stored_copy WHERE day = ?", day).toArray()[0];
+    if ((row?.n ?? 0) >= cap) return false;
+    this.#sql.exec("INSERT INTO stored_copy (day, n) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1", day);
+    return true;
+  }
+
   /** Adds one to today's count for this tool and outcome. The first record of a day prunes old rows. */
   record(tool: ToolName, outcome: Outcome): void {
     // Only known names are stored, so nothing a caller typed can end up here.
@@ -55,6 +67,7 @@ export class UsageStore {
       const cutoff = utcDay(Date.parse(day) - USAGE_RETENTION_DAYS * DAY_MS);
       this.#sql.exec("DELETE FROM usage WHERE day < ?", cutoff);
       this.#sql.exec("DELETE FROM calls WHERE day < ?", cutoff);
+      this.#sql.exec("DELETE FROM stored_copy WHERE day < ?", cutoff);
       this.#prunedDay = day;
     }
     this.#sql.exec(

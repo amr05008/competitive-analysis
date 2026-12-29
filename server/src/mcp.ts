@@ -9,6 +9,7 @@ import type { FetchOutcome } from "./shared/http";
 import { limitsStub } from "./shared/limits";
 import { parseSubrequestLimit } from "./shared/subrequests";
 import { outcomeOf } from "./shared/usage-store";
+import { exaStoredCopy } from "./sources/exa";
 import { callDeps, IMPLEMENTATIONS, type ToolDeps } from "./tools";
 
 /** One tool call's deps, with its own subrequest counter (see callDeps). */
@@ -29,6 +30,11 @@ export function makeDeps(env: Env): ToolDeps {
       },
       cache: caches.default,
       now: () => Date.now(),
+      // Only with the server's own Exa key. The day's cap lives in the Limits object, and an
+      // unreachable one refuses the request.
+      storedCopy: env.EXA_API_KEY
+        ? (bare, reserve) => exaStoredCopy(bare, env.EXA_API_KEY as string, () => limitsStub(env).admitStoredCopy(), reserve)
+        : undefined,
     },
     parseSubrequestLimit(env.SUBREQUEST_LIMIT),
     env.ENVIRONMENT,

@@ -19,6 +19,20 @@ export const USAGE_RETENTION_DAYS = 90;
 export const TTL_CDX = 86_400;
 /** How long a capture's copy fingerprint is cached: a year (a capture never changes). */
 export const TTL_FINGERPRINT = 31_536_000;
+/** How long a stored copy from Exa for a past date is cached: 30 days. Exa says its stored versions can change, so not a year. */
+export const TTL_STORED_COPY = 2_592_000;
+/** How long a stored copy from Exa as of today is cached: one day. */
+export const TTL_STORED_COPY_TODAY = 86_400;
+/** The months back, each on its first day, at which page_history asks Exa for a stored copy, after today. Exa's plan reaches 8 months. */
+export const STORED_COPY_MONTHS_BACK = [3, 5, 7] as const;
+/** The most Exa requests the server makes in one UTC day, across every call. Each costs about a tenth of a cent. */
+export const STORED_COPY_DAILY_CAP = 300;
+/** The most text asked of Exa for one page: headings come early, and the rest is never read. */
+export const STORED_COPY_MAX_CHARS = 20_000;
+/** A stored copy with less text than this is a page Exa couldn't read, not a page's copy. */
+export const STORED_COPY_MIN_CHARS = 200;
+/** How long one Exa request may take. */
+export const STORED_COPY_TIMEOUT_MS = 8_000;
 /** The most bytes read from one archived capture. */
 export const CAPTURE_MAX_BYTES = 1_500_000;
 

@@ -57,7 +57,9 @@ so `--out` refuses any path in the repo outside the ignored `plans/` folder.
 
 Production's address is the one directories register, so it never changes. Its secrets are
 `ARCHIVE_RELAY_TOKEN`, the same value the relay and staging hold, and `DISCORD_WEBHOOK_URL`,
-where the self-check posts failures and the Monday summary. Set each with
+where the self-check posts failures and the Monday summary. `EXA_API_KEY` is optional: with it,
+`page_history` asks Exa for stored copies when the Wayback Machine gave nothing to read (see
+below); without it that fallback is off and nothing goes to Exa. Set each with
 `npx wrangler secret put <NAME> --env production`; without `--env`, Wrangler targets the
 top-level dev Worker and creates it if it doesn't exist. To rotate the relay token, set one new
 value in all three places, then redeploy the relay so it reads the new one.
@@ -101,6 +103,20 @@ instead.
   other cron does nothing. The `page_history` check fails when the archive refuses a request, no
   capture was read, or none that was read had readable copy, even if the index answered; it can't see a refusal on a day when every
   sampled capture is already cached. A test fails if `[env.production.triggers]` and `SCHEDULE` differ.
+- `page_history` has a fallback for when the Wayback Machine refuses, or has no capture it can
+  read, and the range reaches the last 7 months. With `EXA_API_KEY` set it asks Exa's `/contents`
+  for the page as of four dates (the first of the months 7, 5 and 3 back, and today) and returns
+  `stored_copy_windows`: the title and headings on each side of each window, and whether they
+  differ. Exa gives no date for a copy and no link to it, so the windows are the dates asked
+  about, never capture dates, and prices aren't read from its text. It sends the page address to
+  Exa from the Worker, on the server's own paid key; at most `STORED_COPY_DAILY_CAP` requests a
+  day, counted in the Limits object; answers are cached (30 days, one for today's); a failure is
+  noted and never retried, and only an answer this code recognizes is cached, so an outage is
+  never stored as "no copy". It is asked only after a rate limit from the archive or when the
+  archive had nothing readable: not after a timeout or a 502, which a narrower range can get
+  past, not when this server ran out of time, and never when the archive gave a readable
+  capture. The lookup ends at the call's hard deadline and sends nothing after it. The key's failure (HTTP 401 or 403) shows only as a note in
+  results: nothing alerts on it yet.
 - To test a failure alert locally, put `DISCORD_WEBHOOK_URL` and `SELF_CHECK_FORCE_FAIL=1` in
   `.dev.vars` (git ignores it), run `npx wrangler dev --test-scheduled`, and open
   `http://localhost:8787/__scheduled?cron=5+13+*+*+*`. The forced failure works only in dev.

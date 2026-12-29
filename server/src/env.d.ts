@@ -7,6 +7,8 @@ interface Env {
   ARCHIVE_RELAY_URL?: string;
   /** The archive relay's shared token (`wrangler secret put`). */
   ARCHIVE_RELAY_TOKEN?: string;
+  /** The server's own Exa key, for page_history's stored-copy fallback (`wrangler secret put`). Unset, the fallback is off. */
+  EXA_API_KEY?: string;
   /** OpenAI's domain-verification token, served at /.well-known/openai-apps-challenge (`wrangler secret put`). */
   OPENAI_APPS_CHALLENGE?: string;
   /** In .dev.vars only; honored just when ENVIRONMENT is dev. Marks every self-check failed. */

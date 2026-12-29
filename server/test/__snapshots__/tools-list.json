@@ -300,6 +300,94 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "stored_copy_windows": {
+            "description": "Present only when the Wayback Machine gave no readable capture and the range reaches the last 7 months: the page's title and headings in Exa's stored copies, compared between dates this server chose. The dates are the ones asked about, not capture dates, a copy can't be opened by link, and no change between two dates can also mean no new copy was stored.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The earlier date asked about, as YYYY-MM-DD."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "The later date asked about, as YYYY-MM-DD."
+                },
+                "source": {
+                  "type": "string",
+                  "description": "Whose stored copies these are; today always exa."
+                },
+                "changed": {
+                  "type": "boolean",
+                  "description": "Whether the title or main heading differs between the two copies; subheadings never decide it."
+                },
+                "before": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "The page's title in this copy."
+                    },
+                    "headline": {
+                      "type": "string",
+                      "description": "The page's first main heading in this copy."
+                    },
+                    "subheadings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The page's next headings in this copy."
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "headline",
+                    "subheadings"
+                  ],
+                  "additionalProperties": {},
+                  "description": "The newest copy stored on or before the earlier date."
+                },
+                "after": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "The page's title in this copy."
+                    },
+                    "headline": {
+                      "type": "string",
+                      "description": "The page's first main heading in this copy."
+                    },
+                    "subheadings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The page's next headings in this copy."
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "headline",
+                    "subheadings"
+                  ],
+                  "additionalProperties": {},
+                  "description": "The newest copy stored on or before the later date."
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "source",
+                "changed",
+                "before",
+                "after"
+              ],
+              "additionalProperties": {}
+            }
           }
         },
         "required": [

@@ -8,6 +8,7 @@ import { limitReached } from "../shared/subrequests";
 import { copyKey, priceAmounts, type Fingerprint } from "../sources/fingerprint";
 import { CDX_LIMIT, captureLink, earliestCapture, fingerprintAt, listCaptures, type CaptureRow } from "../sources/wayback";
 import type { ToolDeps } from ".";
+import { storedCopyWindows, type StoredCopyWindow } from "./stored-copy";
 
 type Change = NonNullable<PageHistoryResult["changes"]>[number];
 type Snapshot = Change["before"];
@@ -367,8 +368,38 @@ export async function pageHistory(
     range.from.replace("-", ""),
     range.to.replace("-", ""),
   );
-  // Keep the notes: the earliest-capture lookup's failure is often what caused this one.
-  if (!listed.ok) return { ...errorResult(listed.reason, listed.detail, [listed.url], deps.now()), notes };
+  // Exa's stored copies stand in when the archive itself said no, or had nothing to read. Never when
+  // this server ran out of time or turned the request away itself, and never for a failure a narrower
+  // range or a later call can get past (a timeout, a 502): those still have dated captures to give.
+  // The whole lookup ends at the hard deadline, and nothing is sent after it.
+  const storedCopy = async () => {
+    const source = deps.storedCopy;
+    if (!source || budget.timeUp) return null;
+    const signal = budget.signal();
+    return budget.race(
+      () => storedCopyWindows(source, deps.cache, page.url, range, deps.now(), signal),
+      () => ({ windows: [], notes: ["the stored-copy lookup (Exa) was cut at the call's time limit"] }),
+    );
+  };
+
+  if (!listed.ok) {
+    const stored = listed.reason === "source_rate_limited" ? await storedCopy() : null;
+    // Keep the notes: the earliest-capture lookup's failure is often what caused this one.
+    if (!stored?.windows.length) {
+      return { ...errorResult(listed.reason, listed.detail, [listed.url], deps.now()), notes: [...notes, ...(stored?.notes ?? [])] };
+    }
+    return {
+      status: "partial",
+      notes: [...notes, `${ARCHIVE_REFUSED} the capture listing (${failureText(listed)}), so no capture was checked`, ...stored.notes],
+      retrieved_at: utcDay(deps.now()),
+      url: page.url,
+      range: { from: range.from, to: range.to },
+      first_capture: firstCapture,
+      changes: [],
+      fetches_used: requests,
+      stored_copy_windows: stored.windows,
+    };
+  }
   const captures = distinct(listed.captures);
   const hitLimit = listed.captures.length >= CDX_LIMIT;
   if (hitLimit) {
@@ -411,6 +442,18 @@ export async function pageHistory(
       `${plural(unreadable, "capture")} had no readable copy, such as a page drawn by scripts or one the archive couldn't serve, and never count as a change`,
     );
     if (!search.reads.some((r) => typeof r === "object")) notes.push(NONE_READABLE);
+  }
+
+  let storedWindows: StoredCopyWindow[] | null = null;
+  const archiveGaveNothing =
+    !search.reads.some((r) => typeof r === "object") &&
+    (!search.stop || (search.stop.kind === "refused" && search.stop.failure.reason === "source_rate_limited"));
+  if (archiveGaveNothing) {
+    const stored = await storedCopy();
+    if (stored) {
+      notes.push(...stored.notes);
+      if (stored.windows.length) storedWindows = stored.windows;
+    }
   }
 
   const brackets = [...search.brackets].sort((a, b) =>
@@ -485,6 +528,7 @@ export async function pageHistory(
         };
       }),
       fetches_used: requests,
+      ...(storedWindows ? { stored_copy_windows: storedWindows } : {}),
     };
   };
 
