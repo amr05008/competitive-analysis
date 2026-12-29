@@ -126,6 +126,41 @@ describe("outcomeOf", () => {
   });
 });
 
+describe("the stored-copy cap", () => {
+  it("admits up to its cap, apart from the call cap, and resets at UTC midnight", async () => {
+    const answers = await withStore(Date.UTC(2026, 9, 24, 23, 59, 59, 999), (store, clock) => {
+      const before = [1, 2, 3].map(() => store.admitStoredCopy(2));
+      const calls = store.admit();
+      clock.t += 1;
+      return { before, calls, after: store.admitStoredCopy(2) };
+    });
+    expect(answers).toEqual({ before: [true, true, false], calls: true, after: true });
+  });
+
+  it("a cap of zero admits nothing, and old days are pruned with the rest", async () => {
+    const result = await withStore(Date.UTC(2026, 9, 24, 12), (store, clock, sql) => {
+      const zero = store.admitStoredCopy(0);
+      store.admitStoredCopy(5);
+      clock.t += (USAGE_RETENTION_DAYS + 1) * DAY_MS;
+      store.record("page_history", "ok");
+      return { zero, days: days(sql, "stored_copy"), columns: columns(sql, "stored_copy") };
+    });
+    expect(result).toEqual({ zero: false, days: [], columns: ["day", "n"] });
+  });
+
+  it("the Limits object counts against the configured cap", async () => {
+    const stub = freshStub();
+    expect(await stub.admitStoredCopy()).toBe(true);
+  });
+});
+
+describe("makeDeps", () => {
+  it("has no stored-copy source without the server's Exa key, and one with it", () => {
+    expect(makeDeps({ ...env, EXA_API_KEY: undefined } as Env).storedCopy).toBeUndefined();
+    expect(makeDeps({ ...env, EXA_API_KEY: "KEY" } as Env).storedCopy).toBeDefined();
+  });
+});
+
 describe("Limits", () => {
   it("self-check calls count toward the cap but not usage", async () => {
     const stub = freshStub();

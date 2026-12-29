@@ -1,0 +1,93 @@
+import { STORED_COPY_MONTHS_BACK, TTL_STORED_COPY, TTL_STORED_COPY_TODAY } from "../config";
+import { utcDay } from "../contract/envelope";
+import type { PageHistoryResult } from "../contract/tools";
+import { cached } from "../shared/cache";
+import { storedCopyKey, type StoredCopy, type StoredCopySource } from "../sources/exa";
+
+export type StoredCopyWindow = NonNullable<PageHistoryResult["stored_copy_windows"]>[number];
+
+/** How the note starts when stored copies stand in for captures. The skill and the tests look for it. */
+export const STORED_COPY_USED = "the Wayback Machine gave no readable capture in this range, so stored_copy_windows";
+
+const monthIndexOf = (day: string): number => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+const firstOfMonth = (index: number): string =>
+  `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}-01`;
+
+/**
+ * The dates asked about, oldest first: the first day of each month in STORED_COPY_MONTHS_BACK, then
+ * today, keeping only those in the months `from`…`to` (YYYY-MM). First-of-month dates repeat across
+ * calls, so their answers are cached once for everyone.
+ */
+export function storedCopyDates(now: number, from: string, to: string): string[] {
+  const today = utcDay(now);
+  const month = monthIndexOf(today);
+  const dates = [...[...STORED_COPY_MONTHS_BACK].sort((a, b) => b - a).map((back) => firstOfMonth(month - back)), today];
+  const lo = monthIndexOf(`${from}-01`);
+  const hi = monthIndexOf(`${to}-01`);
+  return [...new Set(dates)].filter((d) => monthIndexOf(d) >= lo && monthIndexOf(d) <= hi);
+}
+
+/**
+ * The page's stored copies at the dates in range, compared between neighbours. Null when fewer than two
+ * dates fall in the range, so nothing was asked. Each date is one request unless cached; a failed one is
+ * noted and never retried, and only an answer (a copy, or none stored) is cached.
+ */
+export async function storedCopyWindows(
+  source: StoredCopySource,
+  cache: Cache,
+  url: string,
+  range: { from: string; to: string },
+  now: number,
+): Promise<{ windows: StoredCopyWindow[]; notes: string[] } | null> {
+  const dates = storedCopyDates(now, range.from, range.to);
+  if (dates.length < 2) return null;
+  const today = utcDay(now);
+  const failures: string[] = [];
+  const answers = await Promise.all(
+    dates.map(async (asOf) => {
+      const { value } = await cached<{ copy: StoredCopy | null }>(
+        cache,
+        `exa:${asOf}:${url}`,
+        asOf === today ? TTL_STORED_COPY_TODAY : TTL_STORED_COPY,
+        async () => {
+          const r = await source.read(url, asOf);
+          if (!r.ok) {
+            failures.push(r.detail);
+            return null;
+          }
+          return { copy: r.copy };
+        },
+      );
+      return { asOf, copy: value?.copy ?? null };
+    }),
+  );
+
+  const notes: string[] = [];
+  if (failures.length) {
+    const details = [...new Set(failures)].join("; ");
+    notes.push(`the stored-copy lookup (Exa) failed for ${failures.length} of ${dates.length} dates (${details}) and wasn't retried`);
+  }
+  const readable = answers.filter((a): a is { asOf: string; copy: StoredCopy } => a.copy !== null);
+  if (readable.length < 2) {
+    if (failures.length < dates.length) {
+      notes.push(`Exa had a readable stored copy of this page at ${readable.length} of the ${dates.length} dates asked about, too few to compare`);
+    }
+    return { windows: [], notes };
+  }
+  const windows = readable.slice(1).map((after, k) => {
+    const before = readable[k];
+    return {
+      from: before.asOf,
+      to: after.asOf,
+      source: "exa",
+      changed: storedCopyKey(before.copy) !== storedCopyKey(after.copy),
+      before: before.copy,
+      after: after.copy,
+    };
+  });
+  notes.unshift(
+    `${STORED_COPY_USED} compares the page's title and headings in Exa's stored copies as of ${readable.map((a) => a.asOf).join(", ")}; ` +
+      "those are the dates asked about, not capture dates, a stored copy can't be opened by link, and no change between two dates can also mean no new copy was stored",
+  );
+  return { windows, notes };
+}

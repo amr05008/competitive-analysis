@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { STORED_COPY_DAILY_CAP } from "../config";
 import type { ToolName } from "../contract/tools";
 import { ArchiveGate } from "./archive-gate";
 import type { ArchiveFetch, FetchOutcome } from "./http";
@@ -43,6 +44,11 @@ export class Limits extends DurableObject<Env> {
 
   async usage(fromDay: string, toDay: string): Promise<UsageRow[]> {
     return this.#store.usage(fromDay, toDay);
+  }
+
+  /** Whether one more request may go to Exa today, counting it when it may. */
+  async admitStoredCopy(): Promise<boolean> {
+    return this.#store.admitStoredCopy(STORED_COPY_DAILY_CAP);
   }
 
   /** One Wayback Machine request, through the server-wide gate. */

@@ -72,6 +72,12 @@ const snapshot = outputObject({
     ),
 });
 
+const storedCopy = outputObject({
+  title: z.string().describe("The page's title in this copy."),
+  headline: z.string().describe("The page's first main heading in this copy."),
+  subheadings: z.array(z.string()).describe("The page's next headings in this copy."),
+});
+
 export const pageHistoryOutput = {
   ...envelopeShape,
   url: z.string().optional().describe("The page address that was checked, normalized."),
@@ -108,7 +114,21 @@ export const pageHistoryOutput = {
     .describe("Each change in the page's copy, bracketed between two dated captures."),
   fetches_used: count()
     .optional()
-    .describe("How many Wayback Machine requests this call made; answers already cached cost none."),
+    .describe("How many Wayback Machine requests this call made; answers already cached cost none."),  stored_copy_windows: z
+    .array(
+      outputObject({
+        from: z.string().describe("The earlier date asked about, as YYYY-MM-DD."),
+        to: z.string().describe("The later date asked about, as YYYY-MM-DD."),
+        source: z.string().describe("Whose stored copies these are; today always exa."),
+        changed: z.boolean().describe("Whether the title or headings differ between the two copies."),
+        before: storedCopy.describe("The newest copy stored on or before the earlier date."),
+        after: storedCopy.describe("The newest copy stored on or before the later date."),
+      }),
+    )
+    .optional()
+    .describe(
+      "Present only when the Wayback Machine gave no readable capture and the range reaches the last 7 months: the page's title and headings in Exa's stored copies, compared between dates this server chose. The dates are the ones asked about, not capture dates, a copy can't be opened by link, and no change between two dates can also mean no new copy was stored.",
+    ),
 };
 
 // ---------------------------------------------------------------- job_openings
