@@ -533,6 +533,8 @@ describe("page_history: budget, deadline and failures", () => {
     expect(r.status).toBe("error");
     expect(r.error?.detail).toBe("archive requests paused after a refusal");
     expect(r.notes.some((n) => n.includes("archive refused") && n.includes("earliest") && n.includes("HTTP 429"))).toBe(true);
+    // The self-check reports the refusal, not the pause that followed it.
+    expect(SELF_CHECKS.find((c) => c.tool === "page_history")!.pass(r)).toContain("HTTP 429");
   });
 });
 
