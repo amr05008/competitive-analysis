@@ -105,6 +105,17 @@ describe("SELF_CHECKS", () => {
     expect(check.pass({ ...PASSING.page_history, captures_in_range: 0 } as ToolResult)).not.toBeNull();
     expect(check.pass({ ...PASSING.page_history, status: "error" } as ToolResult)).not.toBeNull();
   });
+
+  it("page_history fails when the index answers and the archive refuses the captures", () => {
+    const check = SELF_CHECKS[0]!;
+    const refused = "archive refused a request (source_rate_limited: HTTP 429); stopped there without retrying, so wait a few minutes before calling again";
+    const partial = (notes: string[]) => ({ ...PASSING.page_history, status: "partial", notes }) as ToolResult;
+    expect(check.pass(partial([refused, "no capture in range was checked"]))).toBe(refused);
+    expect(check.pass(partial(["no capture in range was checked"]))).toBe("no capture in range was checked");
+    expect(check.pass(partial(["archive refused the first capture's copy (source_rate_limited: HTTP 429), so its title is missing; wait a few minutes before calling again"]))).not.toBeNull();
+    // Stopping for time or budget with captures read is the tool working.
+    expect(check.pass(partial(["time limit of 22 s reached; call again with the same input to continue, since captures already read cost nothing"]))).toBeNull();
+  });
 });
 
 describe("SCHEDULE", () => {

@@ -252,6 +252,13 @@ function snapshot(c: CaptureRow, fp: Fingerprint, url: string, level: Level): Sn
   };
 }
 
+/** How a note starts when the archive itself refused a request. The self-check looks for it. */
+export const ARCHIVE_REFUSED = "archive refused";
+/** The note when the index listed captures and none could be read. The self-check looks for it. */
+export const NONE_CHECKED = "no capture in range was checked";
+/** The note when captures were read and none had copy to compare. The self-check looks for it. */
+export const NONE_READABLE = "no capture that was checked had readable copy, so no change could be found";
+
 function stopNote(stop: Stop, maxFetches: number, deadlineMs: number, subrequestLimit: number): string {
   const resume = "call again with the same input to continue, since captures already read cost nothing";
   switch (stop.kind) {
@@ -268,7 +275,7 @@ function stopNote(stop: Stop, maxFetches: number, deadlineMs: number, subrequest
         return `${clip(f.detail, MAX_DETAIL_CHARS)} (server_busy), so the search stopped there without retrying; wait a few minutes before calling again`;
       }
       const advice = f.reason === "source_rate_limited" ? "wait a few minutes before calling again" : "call again with a narrower range";
-      return `archive refused a request (${failureText(f)}); stopped there without retrying, so ${advice}`;
+      return `${ARCHIVE_REFUSED} a request (${failureText(f)}); stopped there without retrying, so ${advice}`;
     }
   }
 }
@@ -347,7 +354,7 @@ export async function pageHistory(
   const earliest = await earliestCapture(indexQuery, deps.cache, page.cdxKey);
   let firstCapture: CaptureFields | null = null;
   if (!earliest.ok) {
-    const who = earliest.reason === "server_busy" ? "this server turned away" : "archive refused";
+    const who = earliest.reason === "server_busy" ? "this server turned away" : ARCHIVE_REFUSED;
     notes.push(`${who} the earliest-capture lookup (${failureText(earliest)}), so first_capture is missing`);
   } else if (earliest.capture && TIMESTAMP.test(earliest.capture.timestamp)) {
     firstCapture = captureFields(earliest.capture.timestamp, page.url);
@@ -385,7 +392,7 @@ export async function pageHistory(
     if (r.ok && r.fp.readable) firstCopy = r.fp;
     // A refusal pauses every archive request on the server for a while, so the next call would fail too.
     else if (!r.ok && r.reason === "source_rate_limited") {
-      notes.push(`archive refused the first capture's copy (${failureText(r)}), so its title is missing; wait a few minutes before calling again`);
+      notes.push(`${ARCHIVE_REFUSED} the first capture's copy (${failureText(r)}), so its title is missing; wait a few minutes before calling again`);
     }
   }
   const fpAt = (i: number) => (search.reads[i] as { fp: Fingerprint }).fp;
@@ -394,7 +401,7 @@ export async function pageHistory(
   if (search.samplesRead < search.samplesTotal) {
     notes.push(
       search.samplesRead === 0
-        ? "no capture in range was checked"
+        ? NONE_CHECKED
         : `${search.samplesTotal - search.samplesRead} of ${search.samplesTotal} samples weren't read, so the brackets are wider than usual and may each hide more than one change`,
     );
   }
@@ -403,6 +410,7 @@ export async function pageHistory(
     notes.push(
       `${plural(unreadable, "capture")} had no readable copy, such as a page drawn by scripts or one the archive couldn't serve, and never count as a change`,
     );
+    if (!search.reads.some((r) => typeof r === "object")) notes.push(NONE_READABLE);
   }
 
   const brackets = [...search.brackets].sort((a, b) =>

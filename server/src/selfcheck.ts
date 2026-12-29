@@ -3,6 +3,7 @@ import { TOOL_NAMES, type HnResult, type JobOpeningsResult, type PageHistoryResu
 import { postDiscord } from "./discord";
 import type { runTool } from "./mcp";
 import { limitsStub } from "./shared/limits";
+import { ARCHIVE_REFUSED, NONE_CHECKED, NONE_READABLE } from "./tools/page-history";
 import type { UsageRow } from "./shared/usage-store";
 
 const DAY_MS = 86_400_000;
@@ -33,6 +34,11 @@ export const SELF_CHECKS: SelfCheck[] = [
     input: (now) => ({ url: "https://hightouch.com/", from: threeMonthsBefore(now), max_changes: 2 }),
     pass(result) {
       const r = result as PageHistoryResult;
+      // The index can answer while the archive refuses or can't serve every capture, and then the tool
+      // has no history to give. These notes come first, even on an error, so the alert carries the
+      // cause: after a refusal the error itself only says requests are paused, and the server keeps no logs.
+      const note = (r.notes ?? []).find((n) => n.startsWith(ARCHIVE_REFUSED) || n === NONE_CHECKED || n === NONE_READABLE);
+      if (note) return note;
       if (r.status === "error") return errorDetail(r);
       if (!((r.captures_in_range ?? 0) > 0)) return "no captures in range";
       if (!r.first_capture) return "no first capture";

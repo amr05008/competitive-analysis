@@ -5,6 +5,7 @@ import type { ArchiveFetch } from "../../src/shared/http";
 import type { CaptureRow } from "../../src/sources/wayback";
 import { callDeps, type ToolDeps } from "../../src/tools";
 import { pageHistory } from "../../src/tools/page-history";
+import { SELF_CHECKS } from "../../src/selfcheck";
 import { Subrequests } from "../../src/shared/subrequests";
 import { fakeArchive, type FakeArchive } from "../helpers/fake-archive";
 import { fakeFetch } from "../helpers/fake-fetch";
@@ -279,6 +280,31 @@ describe("page_history: budget, deadline and failures", () => {
     expect(r.fetches_used).toBe(6);
   });
 
+  it("the self-check passes a healthy answer and fails one the archive refused", async () => {
+    const check = SELF_CHECKS.find((c) => c.tool === "page_history")!;
+    expect(check.pass(await call(JAN, fakeArchive(copies((i) => (i < 2 ? "Alpha" : "Bravo")))))).toBeNull();
+    const refused = await call(JAN, fakeArchive({ ...copies((i) => (i < 2 ? "Alpha" : "Bravo")), failAt: 5 }));
+    expect(refused.captures_in_range).toBeGreaterThan(0);
+    expect(refused.first_capture).toBeTruthy();
+    expect(check.pass(refused)).toContain("HTTP 429");
+  });
+
+  it("the self-check fails when the index answers and no capture can be served", async () => {
+    const check = SELF_CHECKS.find((c) => c.tool === "page_history")!;
+    const failures = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [ts(i), { status: 404 }]));
+    const r = await call(JAN, fakeArchive({ ...copies(() => "Alpha"), failures }));
+    expect(r.captures_in_range).toBeGreaterThan(0);
+    expect(r.first_capture).toBeTruthy();
+    expect(r.changes).toEqual([]);
+    expect(check.pass(r)).toContain("had readable copy");
+  });
+
+  it("the self-check names the refusal when the earliest-capture lookup is refused", async () => {
+    const check = SELF_CHECKS.find((c) => c.tool === "page_history")!;
+    const r = await call(JAN, fakeArchive({ ...copies(() => "Alpha"), failAt: 1 }));
+    expect(check.pass(r)).toContain("HTTP 429");
+  });
+
   it("an archive refusal midway returns what's done", async () => {
     const fake = fakeArchive({ ...copies((i) => (i < 2 ? "Alpha" : "Bravo")), failAt: 5 });
     const r = await call(JAN, fake);
@@ -507,6 +533,8 @@ describe("page_history: budget, deadline and failures", () => {
     expect(r.status).toBe("error");
     expect(r.error?.detail).toBe("archive requests paused after a refusal");
     expect(r.notes.some((n) => n.includes("archive refused") && n.includes("earliest") && n.includes("HTTP 429"))).toBe(true);
+    // The self-check reports the refusal, not the pause that followed it.
+    expect(SELF_CHECKS.find((c) => c.tool === "page_history")!.pass(r)).toContain("HTTP 429");
   });
 });
 
