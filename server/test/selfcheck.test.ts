@@ -236,6 +236,16 @@ describe("scheduled self-check", () => {
       expect(second.posts[0]!.body.content.split("\n").slice(1)).toHaveLength(6);
     });
 
+    it("a Limits object that can't even be reached is said, and Monday's summary is still attempted", async () => {
+      const gone = { ...prod(), LIMITS: { idFromName: () => "x", get: () => { throw new Error("no binding"); } } } as unknown as Env;
+      const { fetcher, posts } = fakeFetcher();
+      await runScheduled(gone, createExecutionContext(), "0 13 * * *", MONDAY, { run: fakeRunner().run, fetcher });
+      expect(posts.map((p) => p.body.content)).toEqual([
+        "competitive-analysis (production): the count of Exa key refusals is unavailable today",
+        "competitive-analysis usage summary unavailable this week (2026-10-19 to 2026-10-25)",
+      ]);
+    });
+
     it("a report that goes out but can't be marked says it may repeat, not that the counts are unavailable", async () => {
       const row = { day: "2026-10-24", detail: "status 401", n: 1, total: 1 };
       const half = { ...prod(), LIMITS: { idFromName: () => "x", get: () => ({ pendingStoredCopyRefusals: async () => [row], ackStoredCopyRefusals: async () => { throw new Error("storage down"); } }) } } as unknown as Env;

@@ -116,19 +116,24 @@ describe("exaStoredCopy", () => {
     expect(heard).toEqual([`status ${status} SNAPSHOT_NOT_ON_PLAN`]);
   });
 
-  it("reports a refusal whose body the call's deadline cut short, and still says the call ran out of time", async () => {
+  it.each([
+    [401, ["status 401"]],
+    [403, ["status 403"]],
+    [502, []],
+    [200, []],
+  ])("a %i whose body the call's deadline cut short still says the call ran out of time, and reports only a refusal", async (status, expected) => {
     const heard: string[] = [];
     const controller = new AbortController();
-    const stalled = (status: number) =>
-      (async () => {
-        controller.abort();
-        return new Response(new ReadableStream({ start: (c) => c.error(new Error("aborted")) }), { status });
-      }) as unknown as Fetcher;
-    const r = await exaStoredCopy(stalled(403), "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/", "2026-09-01", controller.signal);
+    let fetched = 0;
+    const stalled = (async () => {
+      fetched++;
+      controller.abort();
+      return new Response(new ReadableStream({ start: (c) => c.error(new Error("aborted")) }), { status });
+    }) as unknown as Fetcher;
+    const r = await exaStoredCopy(stalled, "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/", "2026-09-01", controller.signal);
+    expect(fetched).toBe(1);
     expect(r).toEqual({ ok: false, detail: "this call ran out of time" });
-    expect(heard).toEqual(["status 403"]);
-    await exaStoredCopy(stalled(502), "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/", "2026-09-01", controller.signal);
-    expect(heard).toEqual(["status 403"]);
+    expect(heard).toEqual(expected);
   });
 
   it("doesn't report an outage, a rate limit, a missing page or a good answer as the key's fault", async () => {
