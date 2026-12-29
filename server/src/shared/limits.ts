@@ -56,9 +56,14 @@ export class Limits extends DurableObject<Env> {
     this.#store.recordStoredCopyRefusal(detail);
   }
 
-  /** The key refusals not yet reported, handed out once. */
-  async takeStoredCopyRefusals(): Promise<StoredCopyRefusal[]> {
-    return this.#store.takeStoredCopyRefusals();
+  /** The key refusals not yet acknowledged. Reading them changes nothing. */
+  async pendingStoredCopyRefusals(): Promise<StoredCopyRefusal[]> {
+    return this.#store.pendingStoredCopyRefusals();
+  }
+
+  /** Marks these counts as reported, once the report has been delivered. */
+  async ackStoredCopyRefusals(rows: StoredCopyRefusal[]): Promise<void> {
+    this.#store.ackStoredCopyRefusals(rows);
   }
 
   /** One Wayback Machine request, through the server-wide gate. */

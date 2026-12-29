@@ -172,23 +172,76 @@ describe("scheduled self-check", () => {
     expect(sec.posts.map((p) => p.body.content)).toEqual(["competitive-analysis self-check (production) failed:\n- sec_filings: error source_unavailable: EDGAR down"]);
   });
 
-  it("reports Exa turning the key away with the page_history run, once, and with no other run", async () => {
-    const stub = limitsStub(env);
-    await stub.noteStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
-    await stub.noteStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
-    const { run } = fakeRunner();
-    const jobs = fakeFetcher();
-    await runScheduled(prod(), createExecutionContext(), "5 13 * * *", NOW, { run, fetcher: jobs.fetcher });
-    expect(jobs.posts).toEqual([]);
-    const page = fakeFetcher();
-    await runScheduled(prod(), createExecutionContext(), "0 13 * * *", NOW, { run, fetcher: page.fetcher });
-    expect(page.posts).toHaveLength(1);
-    expect(page.posts[0]!.body.content).toMatch(
-      /^competitive-analysis \(production\): Exa turned away the server's key, so page_history's stored-copy fallback is failing:\n- \d{4}-\d{2}-\d{2}: status 403 SNAPSHOT_NOT_ON_PLAN, 2 lookups$/,
-    );
-    const next = fakeFetcher();
-    await runScheduled(prod(), createExecutionContext(), "0 13 * * *", NOW, { run, fetcher: next.fetcher });
-    expect(next.posts).toEqual([]);
+  describe("Exa key refusals", () => {
+    const HEAD = /^competitive-analysis \(production\): Exa turned away the server's key, so page_history's stored-copy fallback is failing\. New since the last report:\n/;
+    const page = async (fetcher: typeof fetch) => runScheduled(prod(), createExecutionContext(), "0 13 * * *", NOW, { run: fakeRunner().run, fetcher });
+
+    it("are reported with the page_history run only, and not again once delivered", async () => {
+      const stub = limitsStub(env);
+      await stub.noteStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
+      await stub.noteStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
+      const jobs = fakeFetcher();
+      await runScheduled(prod(), createExecutionContext(), "5 13 * * *", NOW, { run: fakeRunner().run, fetcher: jobs.fetcher });
+      expect(jobs.posts).toEqual([]);
+      const first = fakeFetcher();
+      await page(first.fetcher);
+      expect(first.posts).toHaveLength(1);
+      expect(first.posts[0]!.body.content).toMatch(HEAD);
+      expect(first.posts[0]!.body.content).toMatch(/\n- \d{4}-\d{2}-\d{2}: status 403 SNAPSHOT_NOT_ON_PLAN, 2 lookups$/);
+      const next = fakeFetcher();
+      await page(next.fetcher);
+      expect(next.posts).toEqual([]);
+      // One more refusal later the same day is reported as one new lookup, not the day's total.
+      await stub.noteStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
+      const later = fakeFetcher();
+      await page(later.fetcher);
+      expect(later.posts[0]!.body.content).toMatch(/SNAPSHOT_NOT_ON_PLAN, 1 lookup$/);
+    });
+
+    it.each([500, 429])("a post Discord answers with %i is sent again by the next run, then not repeated", async (status) => {
+      await limitsStub(env).noteStoredCopyRefusal("status 401");
+      const failed = fakeFetcher(status);
+      await page(failed.fetcher);
+      expect(failed.posts).toHaveLength(1);
+      const retry = fakeFetcher();
+      await page(retry.fetcher);
+      expect(retry.posts).toHaveLength(1);
+      expect(retry.posts[0]!.body.content).toMatch(/status 401, 1 lookup$/);
+      const quiet = fakeFetcher();
+      await page(quiet.fetcher);
+      expect(quiet.posts).toEqual([]);
+    });
+
+    it("a post that throws is sent again by the next run", async () => {
+      await limitsStub(env).noteStoredCopyRefusal("status 401");
+      await page((async () => {
+        throw new Error("network down");
+      }) as unknown as typeof fetch);
+      const retry = fakeFetcher();
+      await page(retry.fetcher);
+      expect(retry.posts).toHaveLength(1);
+    });
+
+    it("more kinds than one message holds: whole lines only, and the rest go out next", async () => {
+      const stub = limitsStub(env);
+      for (let i = 0; i < 26; i++) await stub.noteStoredCopyRefusal(`status 403 ${"LONG_TAG_NAME_".repeat(2)}${String.fromCharCode(65 + i)}`);
+      const first = fakeFetcher();
+      await page(first.fetcher);
+      const text = first.posts[0]!.body.content;
+      expect(text.length).toBeLessThanOrEqual(DISCORD_MAX_CHARS);
+      expect(text.split("\n").slice(1)).toHaveLength(20);
+      expect(text.endsWith("1 lookup")).toBe(true);
+      const second = fakeFetcher();
+      await page(second.fetcher);
+      expect(second.posts[0]!.body.content.split("\n").slice(1)).toHaveLength(6);
+    });
+
+    it("says so when the counts can't be read", async () => {
+      const broken = { ...prod(), LIMITS: { idFromName: () => "x", get: () => ({ pendingStoredCopyRefusals: async () => { throw new Error("storage down at https://example.com/x"); } }) } } as unknown as Env;
+      const { fetcher, posts } = fakeFetcher();
+      await runScheduled(broken, createExecutionContext(), "0 13 * * *", NOW, { run: fakeRunner().run, fetcher });
+      expect(posts.map((p) => p.body.content)).toEqual(["competitive-analysis (production): the count of Exa key refusals is unavailable today"]);
+    });
   });
 
   it("self-check calls run with selfCheck true", async () => {
@@ -227,7 +280,11 @@ describe("scheduled self-check", () => {
     const LIMITS = { idFromName: () => ({}), get: () => ({ usage: () => Promise.reject(new Error("storage down")) }) } as unknown as Env["LIMITS"];
     const { fetcher, posts } = fakeFetcher();
     await runScheduled(prod({ LIMITS }), createExecutionContext(), "0 13 * * *", MONDAY, { run, fetcher });
-    expect(posts.map((p) => p.body.content)).toEqual(["competitive-analysis usage summary unavailable this week (2026-10-19 to 2026-10-25)"]);
+    // The same broken Limits object also holds the Exa key refusals, and that is said too.
+    expect(posts.map((p) => p.body.content)).toEqual([
+      "competitive-analysis (production): the count of Exa key refusals is unavailable today",
+      "competitive-analysis usage summary unavailable this week (2026-10-19 to 2026-10-25)",
+    ]);
   });
 
   it("a missing webhook logs one warning and doesn't throw", async () => {
@@ -315,13 +372,15 @@ describe("postDiscord", () => {
     expect(JSON.parse(String(seen[0]!.body))).toEqual({ content: "hello" });
   });
 
-  it("swallows a non-2xx answer and a thrown fetch", async () => {
+  it("says whether Discord took the message, and never throws", async () => {
     const bad = (async () => new Response("no", { status: 500 })) as unknown as typeof fetch;
     const boom = (async () => {
       throw new Error("net");
     }) as unknown as typeof fetch;
-    await expect(postDiscord(bad, HOOK, "x")).resolves.toBeUndefined();
-    await expect(postDiscord(boom, HOOK, "x")).resolves.toBeUndefined();
+    await expect(postDiscord(bad, HOOK, "x")).resolves.toBe(false);
+    await expect(postDiscord(boom, HOOK, "x")).resolves.toBe(false);
+    await expect(postDiscord(fakeFetcher().fetcher, HOOK, "x")).resolves.toBe(true);
+    await expect(postDiscord(fakeFetcher().fetcher, undefined, "x")).resolves.toBe(false);
   });
 
   it("Discord messages are capped at 1,900 characters", async () => {

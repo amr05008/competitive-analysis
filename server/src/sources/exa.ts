@@ -128,19 +128,22 @@ export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Pro
         });
         if (res.status === REFUSED_STATUS) return { ok: false, detail: "this server's per-request limit was reached" };
         let body: unknown;
+        let parsed = true;
         try {
           body = await res.json();
         } catch {
-          if (signal?.aborted) return late;
-          return { ok: false, detail: res.status === 200 ? "an unreadable answer" : `status ${res.status}` };
+          parsed = false;
         }
+        if (!parsed && signal?.aborted) return late;
         if (res.status !== 200) {
-          const tag = (body as ExaBody | null)?.tag;
+          // The status alone decides what this is; the body only adds Exa's tag when it has one.
+          const tag = parsed ? (body as ExaBody | null)?.tag : undefined;
           const detail = `status ${res.status}${typeof tag === "string" && TAG.test(tag) ? ` ${tag}` : ""}`;
           // The key, its plan or its balance: every lookup will fail until someone acts, so it is reported.
           if (KEY_REFUSED.includes(res.status)) onKeyRefused?.(detail);
           return { ok: false, detail };
         }
+        if (!parsed) return { ok: false, detail: "an unreadable answer" };
         return answerOf(body) ?? { ok: false, detail: "an answer in a shape this server doesn't know" };
       } catch {
         if (signal?.aborted) return late;

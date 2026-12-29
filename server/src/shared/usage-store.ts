@@ -12,6 +12,9 @@ export type UsageRow = { day: string; tool: ToolName; outcome: Outcome; n: numbe
 /** A day's count of one way Exa turned the server's key away. */
 export type StoredCopyRefusal = { day: string; detail: string; n: number };
 
+/** The most rows in one report: each is a line of at most about 80 characters, and the message must fit Discord's limit. */
+export const REFUSALS_PER_REPORT = 20;
+
 const REFUSAL_DETAIL = /^status \d{3}(?: [A-Z][A-Z_]{1,40})?$/;
 
 const DAY_MS = 86_400_000;
@@ -42,7 +45,7 @@ export class UsageStore {
       "CREATE TABLE IF NOT EXISTS stored_copy (day TEXT PRIMARY KEY, n INTEGER NOT NULL)",
     );
     sql.exec(
-      "CREATE TABLE IF NOT EXISTS stored_copy_refusals (day TEXT NOT NULL, detail TEXT NOT NULL, n INTEGER NOT NULL, reported INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, detail))",
+      "CREATE TABLE IF NOT EXISTS stored_copy_refusals (day TEXT NOT NULL, detail TEXT NOT NULL, n INTEGER NOT NULL, acked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, detail))",
     );
     sql.exec(
       "CREATE TABLE IF NOT EXISTS usage (day TEXT NOT NULL, tool TEXT NOT NULL, outcome TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, tool, outcome))",
@@ -74,19 +77,32 @@ export class UsageStore {
   recordStoredCopyRefusal(detail: string): void {
     if (!REFUSAL_DETAIL.test(detail)) return;
     this.#sql.exec(
-      "INSERT INTO stored_copy_refusals (day, detail, n) VALUES (?, ?, 1) ON CONFLICT (day, detail) DO UPDATE SET n = n + 1, reported = 0",
+      "INSERT INTO stored_copy_refusals (day, detail, n) VALUES (?, ?, 1) ON CONFLICT (day, detail) DO UPDATE SET n = n + 1",
       utcDay(this.#now()),
       detail,
     );
   }
 
-  /** The refusals not yet reported, oldest first, marking them reported: each is handed out once. */
-  takeStoredCopyRefusals(): StoredCopyRefusal[] {
-    const rows = this.#sql
-      .exec<StoredCopyRefusal>("SELECT day, detail, n FROM stored_copy_refusals WHERE reported = 0 ORDER BY day, detail")
+  /**
+   * The refusals not yet acknowledged, oldest first, at most REFUSALS_PER_REPORT: `n` is how many are
+   * new since the last acknowledgement. Reading changes nothing, so a report that fails to send is
+   * still pending.
+   */
+  pendingStoredCopyRefusals(): StoredCopyRefusal[] {
+    return this.#sql
+      .exec<StoredCopyRefusal>(
+        "SELECT day, detail, n - acked AS n FROM stored_copy_refusals WHERE n > acked ORDER BY day, detail LIMIT ?",
+        REFUSALS_PER_REPORT,
+      )
       .toArray();
-    this.#sql.exec("UPDATE stored_copy_refusals SET reported = 1 WHERE reported = 0");
-    return rows;
+  }
+
+  /** Marks these counts as reported. A refusal counted since they were read stays pending. */
+  ackStoredCopyRefusals(rows: StoredCopyRefusal[]): void {
+    for (const r of rows) {
+      if (!Number.isInteger(r.n) || r.n <= 0) continue;
+      this.#sql.exec("UPDATE stored_copy_refusals SET acked = MIN(n, acked + ?) WHERE day = ? AND detail = ?", r.n, r.day, r.detail);
+    }
   }
 
   /** Adds one to today's count for this tool and outcome. The first record of a day prunes old rows. */

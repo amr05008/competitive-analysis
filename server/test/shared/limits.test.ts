@@ -155,28 +155,40 @@ describe("the stored-copy cap", () => {
 });
 
 describe("stored-copy key refusals", () => {
-  it("are counted by day and detail, and handed out once", async () => {
+  it("stay pending until acknowledged, and then only what is new is pending", async () => {
     const result = await withStore(Date.UTC(2026, 9, 24, 12), (store, clock) => {
       store.recordStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
       store.recordStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
       store.recordStoredCopyRefusal("status 401");
-      const first = store.takeStoredCopyRefusals();
-      const again = store.takeStoredCopyRefusals();
-      // A refusal after the report is reported again, with the day's running count.
+      const first = store.pendingStoredCopyRefusals();
+      const unread = store.pendingStoredCopyRefusals();
+      // One more arrives while the report is being sent: it isn't part of what gets acknowledged.
       store.recordStoredCopyRefusal("status 401");
+      store.ackStoredCopyRefusals(first);
+      const afterAck = store.pendingStoredCopyRefusals();
+      store.ackStoredCopyRefusals(afterAck);
       clock.t += DAY_MS;
       store.recordStoredCopyRefusal("status 401");
-      return { first, again, later: store.takeStoredCopyRefusals() };
+      return { first, unread, afterAck, later: store.pendingStoredCopyRefusals() };
     });
-    expect(result.first).toEqual([
+    const both = [
       { day: "2026-10-24", detail: "status 401", n: 1 },
       { day: "2026-10-24", detail: "status 403 SNAPSHOT_NOT_ON_PLAN", n: 2 },
-    ]);
-    expect(result.again).toEqual([]);
-    expect(result.later).toEqual([
-      { day: "2026-10-24", detail: "status 401", n: 2 },
-      { day: "2026-10-25", detail: "status 401", n: 1 },
-    ]);
+    ];
+    expect(result.first).toEqual(both);
+    expect(result.unread).toEqual(both);
+    expect(result.afterAck).toEqual([{ day: "2026-10-24", detail: "status 401", n: 1 }]);
+    expect(result.later).toEqual([{ day: "2026-10-25", detail: "status 401", n: 1 }]);
+  });
+
+  it("an acknowledgement can't go past what was counted, and ignores counts that aren't", async () => {
+    const pending = await withStore(Date.UTC(2026, 9, 24, 12), (store) => {
+      store.recordStoredCopyRefusal("status 401");
+      store.ackStoredCopyRefusals([{ day: "2026-10-24", detail: "status 401", n: 50 }, { day: "2026-10-24", detail: "status 401", n: -3 }]);
+      store.recordStoredCopyRefusal("status 401");
+      return store.pendingStoredCopyRefusals();
+    });
+    expect(pending).toEqual([{ day: "2026-10-24", detail: "status 401", n: 1 }]);
   });
 
   it("stores nothing that isn't a status and one of Exa's tags, and prunes old days", async () => {
@@ -184,13 +196,54 @@ describe("stored-copy key refusals", () => {
       for (const d of ["status 403 for https://example.com/x", "https://example.com/pricing", "", "status 403 lowercase", "HTTP 403"]) {
         store.recordStoredCopyRefusal(d);
       }
-      const junk = store.takeStoredCopyRefusals();
+      const junk = store.pendingStoredCopyRefusals();
       store.recordStoredCopyRefusal("status 402");
       clock.t += (USAGE_RETENTION_DAYS + 1) * DAY_MS;
       store.record("page_history", "ok");
       return { junk, days: days(sql, "stored_copy_refusals"), columns: columns(sql, "stored_copy_refusals") };
     });
-    expect(result).toEqual({ junk: [], days: [], columns: ["day", "detail", "n", "reported"] });
+    expect(result).toEqual({ junk: [], days: [], columns: ["day", "detail", "n", "acked"] });
+  });
+
+  it("one report holds at most twenty rows; the rest wait for the next", async () => {
+    const result = await withStore(Date.UTC(2026, 9, 24, 12), (store) => {
+      for (let i = 0; i < 26; i++) store.recordStoredCopyRefusal(`status 403 TAG_${String.fromCharCode(65 + i)}`);
+      const first = store.pendingStoredCopyRefusals();
+      store.ackStoredCopyRefusals(first);
+      return { first: first.length, rest: store.pendingStoredCopyRefusals().length };
+    });
+    expect(result).toEqual({ first: 20, rest: 6 });
+  });
+});
+
+describe("a key refusal during a tool call", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["JSON with a tag", () => Response.json({ tag: "SNAPSHOT_NOT_ON_PLAN" }, { status: 403 }), "status 403 SNAPSHOT_NOT_ON_PLAN"],
+    ["an empty body", () => new Response(null, { status: 401 }), "status 401"],
+    ["plain text", () => new Response("Payment required", { status: 402 }), "status 402"],
+    ["an HTML page", () => new Response("<html>Forbidden</html>", { status: 403 }), "status 403"],
+  ])("with %s is counted, by work the request is kept alive for", async (_name, answer, detail) => {
+    vi.stubGlobal("fetch", async () => answer());
+    const stub = freshStub();
+    const kept: Promise<unknown>[] = [];
+    const deps = makeDeps({ ...env, EXA_API_KEY: "KEY", LIMITS: { idFromName: () => stub.id, get: () => stub } } as unknown as Env, (work) => kept.push(work));
+    const r = await deps.storedCopy!.read("https://example.com/secret-path", "2026-09-01");
+    expect(r).toEqual({ ok: false, detail });
+    expect(kept).toHaveLength(1);
+    await Promise.all(kept);
+    expect((await stub.pendingStoredCopyRefusals()).map((x) => [x.detail, x.n])).toEqual([[detail, 1]]);
+  });
+
+  it("an outage with a body that isn't JSON is not the key's fault", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<html>Bad gateway</html>", { status: 502 }));
+    const stub = freshStub();
+    const kept: Promise<unknown>[] = [];
+    const deps = makeDeps({ ...env, EXA_API_KEY: "KEY", LIMITS: { idFromName: () => stub.id, get: () => stub } } as unknown as Env, (work) => kept.push(work));
+    expect(await deps.storedCopy!.read("https://example.com/", "2026-09-01")).toEqual({ ok: false, detail: "status 502" });
+    expect(kept).toEqual([]);
+    expect(await stub.pendingStoredCopyRefusals()).toEqual([]);
   });
 });
 
