@@ -109,6 +109,47 @@ describe("exaStoredCopy", () => {
     expect(r).toEqual({ ok: false, detail: "status 403 SNAPSHOT_NOT_ON_PLAN" });
   });
 
+  it.each([401, 402, 403])("reports a %i as the key being turned away, with the detail and no address", async (status) => {
+    const heard: string[] = [];
+    const { fetcher } = fakeExa(() => Response.json({ error: "for https://example.com/secret-path", tag: "SNAPSHOT_NOT_ON_PLAN" }, { status }));
+    await exaStoredCopy(fetcher, "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/secret-path", "2026-09-01");
+    expect(heard).toEqual([`status ${status} SNAPSHOT_NOT_ON_PLAN`]);
+  });
+
+  it.each([
+    [401, ["status 401"]],
+    [403, ["status 403"]],
+    [502, []],
+    [200, []],
+  ])("a %i whose body the call's deadline cut short still says the call ran out of time, and reports only a refusal", async (status, expected) => {
+    const heard: string[] = [];
+    const controller = new AbortController();
+    let fetched = 0;
+    const stalled = (async () => {
+      fetched++;
+      controller.abort();
+      return new Response(new ReadableStream({ start: (c) => c.error(new Error("aborted")) }), { status });
+    }) as unknown as Fetcher;
+    const r = await exaStoredCopy(stalled, "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/", "2026-09-01", controller.signal);
+    expect(fetched).toBe(1);
+    expect(r).toEqual({ ok: false, detail: "this call ran out of time" });
+    expect(heard).toEqual(expected);
+  });
+
+  it("doesn't report an outage, a rate limit, a missing page or a good answer as the key's fault", async () => {
+    const heard: string[] = [];
+    const answers = [
+      () => new Response("down", { status: 502 }),
+      () => Response.json({ tag: "RATE_LIMITED" }, { status: 429 }),
+      () => Response.json({ results: [], statuses: [{ status: "error", error: { tag: "CONTENT_NOT_CACHED" } }] }),
+      () => success("Pricing", PAGE),
+    ];
+    for (const answer of answers) {
+      await exaStoredCopy(fakeExa(answer).fetcher, "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/", "2026-09-01");
+    }
+    expect(heard).toEqual([]);
+  });
+
   it("a tag that isn't one of Exa's constants is dropped", async () => {
     const { fetcher } = fakeExa(() => Response.json({ tag: "see https://example.com/x" }, { status: 500 }));
     expect(await exaStoredCopy(fetcher, "KEY", yes).read("https://example.com/x", "2026-09-01")).toEqual({ ok: false, detail: "status 500" });

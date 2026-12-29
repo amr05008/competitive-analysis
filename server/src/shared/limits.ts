@@ -4,7 +4,7 @@ import type { ToolName } from "../contract/tools";
 import { ArchiveGate } from "./archive-gate";
 import type { ArchiveFetch, FetchOutcome } from "./http";
 import { archiveFetcher } from "./relay";
-import { UsageStore, type Outcome, type UsageRow } from "./usage-store";
+import { UsageStore, type Outcome, type StoredCopyRefusal, type UsageRow } from "./usage-store";
 
 /** A cap that isn't a whole number of calls refuses every call rather than none. */
 function parseCap(raw: string): number {
@@ -49,6 +49,21 @@ export class Limits extends DurableObject<Env> {
   /** Whether one more request may go to Exa today, counting it when it may. */
   async admitStoredCopy(): Promise<boolean> {
     return this.#store.admitStoredCopy(STORED_COPY_DAILY_CAP);
+  }
+
+  /** Counts one answer from Exa that turned the server's key away. */
+  async noteStoredCopyRefusal(detail: string): Promise<void> {
+    this.#store.recordStoredCopyRefusal(detail);
+  }
+
+  /** The key refusals not yet acknowledged. Reading them changes nothing. */
+  async pendingStoredCopyRefusals(): Promise<StoredCopyRefusal[]> {
+    return this.#store.pendingStoredCopyRefusals();
+  }
+
+  /** Marks these counts as reported, once the report has been delivered. */
+  async ackStoredCopyRefusals(rows: StoredCopyRefusal[]): Promise<void> {
+    this.#store.ackStoredCopyRefusals(rows);
   }
 
   /** One Wayback Machine request, through the server-wide gate. */

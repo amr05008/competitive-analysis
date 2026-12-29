@@ -12,8 +12,11 @@ import { outcomeOf } from "./shared/usage-store";
 import { exaStoredCopy } from "./sources/exa";
 import { callDeps, IMPLEMENTATIONS, type ToolDeps } from "./tools";
 
-/** One tool call's deps, with its own subrequest counter (see callDeps). */
-export function makeDeps(env: Env): ToolDeps {
+/**
+ * One tool call's deps, with its own subrequest counter (see callDeps). `keepAlive` holds the request
+ * open for work that must finish after the response, as ExecutionContext.waitUntil does.
+ */
+export function makeDeps(env: Env, keepAlive: (work: Promise<unknown>) => void = () => {}): ToolDeps {
   return callDeps(
     {
       // Wrapped, not passed bare: workerd throws "Illegal invocation" when fetch
@@ -33,7 +36,16 @@ export function makeDeps(env: Env): ToolDeps {
       // Only with the server's own Exa key. The day's cap lives in the Limits object, and an
       // unreachable one refuses the request.
       storedCopy: env.EXA_API_KEY
-        ? (bare, reserve) => exaStoredCopy(bare, env.EXA_API_KEY as string, () => limitsStub(env).admitStoredCopy(), reserve)
+        ? (bare, reserve) =>
+            exaStoredCopy(
+              bare,
+              env.EXA_API_KEY as string,
+              () => limitsStub(env).admitStoredCopy(),
+              reserve,
+              // Counted for the daily self-check to report, after the response and kept alive until it
+              // is written. A failure to count never fails the call.
+              (detail) => keepAlive((async () => limitsStub(env).noteStoredCopyRefusal(detail))().catch(() => {})),
+            )
         : undefined,
     },
     parseSubrequestLimit(env.SUBREQUEST_LIMIT),
@@ -65,7 +77,7 @@ export async function runTool(
   // Inputs arrive checked against the tool's input schema: by the SDK for MCP
   // calls, and written in code for the self-check.
   const implementation = IMPLEMENTATIONS[name] as (input: unknown, deps: ToolDeps) => Promise<ToolResult>;
-  const deps = makeDeps(env);
+  const deps = makeDeps(env, (work) => ctx.waitUntil(work));
   let result: ToolResult;
   try {
     result = await implementation(input, deps);
