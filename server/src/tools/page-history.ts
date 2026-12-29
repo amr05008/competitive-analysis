@@ -256,6 +256,8 @@ function snapshot(c: CaptureRow, fp: Fingerprint, url: string, level: Level): Sn
 export const ARCHIVE_REFUSED = "archive refused";
 /** The note when the index listed captures and none could be read. The self-check looks for it. */
 export const NONE_CHECKED = "no capture in range was checked";
+/** The note when captures were read and none had copy to compare. The self-check looks for it. */
+export const NONE_READABLE = "no capture that was checked had readable copy, so no change could be found";
 
 function stopNote(stop: Stop, maxFetches: number, deadlineMs: number, subrequestLimit: number): string {
   const resume = "call again with the same input to continue, since captures already read cost nothing";
@@ -408,6 +410,7 @@ export async function pageHistory(
     notes.push(
       `${plural(unreadable, "capture")} had no readable copy, such as a page drawn by scripts or one the archive couldn't serve, and never count as a change`,
     );
+    if (!search.reads.some((r) => typeof r === "object")) notes.push(NONE_READABLE);
   }
 
   const brackets = [...search.brackets].sort((a, b) =>

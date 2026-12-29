@@ -98,8 +98,8 @@ instead.
   (`SCHEDULE` in `src/selfcheck.ts`), so each invocation stays within its subrequest and CPU
   limits. The Monday usage summary goes with 13:00: the week's calls per tool and outcome, then
   one line per UTC day. Self-check calls aren't counted. The crons belong to production only; any
-  other cron does nothing. The `page_history` check fails when the archive refuses a request or no
-  capture could be read, even if the index answered; it can't see a refusal on a day when every
+  other cron does nothing. The `page_history` check fails when the archive refuses a request, no
+  capture was read, or none that was read had readable copy, even if the index answered; it can't see a refusal on a day when every
   sampled capture is already cached. A test fails if `[env.production.triggers]` and `SCHEDULE` differ.
 - To test a failure alert locally, put `DISCORD_WEBHOOK_URL` and `SELF_CHECK_FORCE_FAIL=1` in
   `.dev.vars` (git ignores it), run `npx wrangler dev --test-scheduled`, and open

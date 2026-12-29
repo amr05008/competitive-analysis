@@ -289,6 +289,22 @@ describe("page_history: budget, deadline and failures", () => {
     expect(check.pass(refused)).toContain("HTTP 429");
   });
 
+  it("the self-check fails when the index answers and no capture can be served", async () => {
+    const check = SELF_CHECKS.find((c) => c.tool === "page_history")!;
+    const failures = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [ts(i), { status: 404 }]));
+    const r = await call(JAN, fakeArchive({ ...copies(() => "Alpha"), failures }));
+    expect(r.captures_in_range).toBeGreaterThan(0);
+    expect(r.first_capture).toBeTruthy();
+    expect(r.changes).toEqual([]);
+    expect(check.pass(r)).toContain("had readable copy");
+  });
+
+  it("the self-check names the refusal when the earliest-capture lookup is refused", async () => {
+    const check = SELF_CHECKS.find((c) => c.tool === "page_history")!;
+    const r = await call(JAN, fakeArchive({ ...copies(() => "Alpha"), failAt: 1 }));
+    expect(check.pass(r)).toContain("HTTP 429");
+  });
+
   it("an archive refusal midway returns what's done", async () => {
     const fake = fakeArchive({ ...copies((i) => (i < 2 ? "Alpha" : "Bravo")), failAt: 5 });
     const r = await call(JAN, fake);
