@@ -4,7 +4,7 @@ import { postDiscord } from "./discord";
 import type { runTool } from "./mcp";
 import { limitsStub } from "./shared/limits";
 import { ARCHIVE_REFUSED, NONE_CHECKED, NONE_READABLE } from "./tools/page-history";
-import type { UsageRow } from "./shared/usage-store";
+import type { StoredCopyRefusal, UsageRow } from "./shared/usage-store";
 
 const DAY_MS = 86_400_000;
 
@@ -165,6 +165,25 @@ export async function runScheduled(
   if (failures.length > 0) {
     const lines = failures.map((f) => `- ${f.tool}: ${f.detail}`);
     await postDiscord(deps.fetcher, env.DISCORD_WEBHOOK_URL, [`competitive-analysis self-check (${env.ENVIRONMENT}) failed:`, ...lines].join("\n"));
+  }
+  // With the page_history run: what Exa said each time it turned the server's key away since the last
+  // report. The stored-copy fallback is dead until someone tops up or replaces the key, and nothing else
+  // would say so. A count that can't be read is skipped; the next run reports it.
+  if (tool === "page_history") {
+    let refusals: StoredCopyRefusal[] = [];
+    try {
+      refusals = await limitsStub(env).takeStoredCopyRefusals();
+    } catch {
+      // nothing to report this run
+    }
+    if (refusals.length > 0) {
+      const lines = refusals.map((r) => `- ${r.day}: ${r.detail}, ${r.n} ${r.n === 1 ? "lookup" : "lookups"}`);
+      await postDiscord(
+        deps.fetcher,
+        env.DISCORD_WEBHOOK_URL,
+        [`competitive-analysis (${env.ENVIRONMENT}): Exa turned away the server's key, so page_history's stored-copy fallback is failing:`, ...lines].join("\n"),
+      );
+    }
   }
   if (cron === SUMMARY_CRON && new Date(now).getUTCDay() === 1) {
     const fromDay = utcDay(now - 7 * DAY_MS);

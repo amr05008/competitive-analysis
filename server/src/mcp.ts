@@ -33,7 +33,15 @@ export function makeDeps(env: Env): ToolDeps {
       // Only with the server's own Exa key. The day's cap lives in the Limits object, and an
       // unreachable one refuses the request.
       storedCopy: env.EXA_API_KEY
-        ? (bare, reserve) => exaStoredCopy(bare, env.EXA_API_KEY as string, () => limitsStub(env).admitStoredCopy(), reserve)
+        ? (bare, reserve) =>
+            exaStoredCopy(
+              bare,
+              env.EXA_API_KEY as string,
+              () => limitsStub(env).admitStoredCopy(),
+              reserve,
+              // Counted for the daily self-check to report. A failure to count never fails the call.
+              (detail) => void (async () => limitsStub(env).noteStoredCopyRefusal(detail))().catch(() => {}),
+            )
         : undefined,
     },
     parseSubrequestLimit(env.SUBREQUEST_LIMIT),

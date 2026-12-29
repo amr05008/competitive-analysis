@@ -1,5 +1,6 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { limitsStub } from "../src/shared/limits";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ERROR_REASONS, errorResult } from "../src/contract/envelope";
 import { TOOL_NAMES, type ToolName, type ToolResult } from "../src/contract/tools";
@@ -169,6 +170,25 @@ describe("scheduled self-check", () => {
     const sec = fakeFetcher();
     await runScheduled(prod(), createExecutionContext(), "15 13 * * *", NOW, { run, fetcher: sec.fetcher });
     expect(sec.posts.map((p) => p.body.content)).toEqual(["competitive-analysis self-check (production) failed:\n- sec_filings: error source_unavailable: EDGAR down"]);
+  });
+
+  it("reports Exa turning the key away with the page_history run, once, and with no other run", async () => {
+    const stub = limitsStub(env);
+    await stub.noteStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
+    await stub.noteStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
+    const { run } = fakeRunner();
+    const jobs = fakeFetcher();
+    await runScheduled(prod(), createExecutionContext(), "5 13 * * *", NOW, { run, fetcher: jobs.fetcher });
+    expect(jobs.posts).toEqual([]);
+    const page = fakeFetcher();
+    await runScheduled(prod(), createExecutionContext(), "0 13 * * *", NOW, { run, fetcher: page.fetcher });
+    expect(page.posts).toHaveLength(1);
+    expect(page.posts[0]!.body.content).toMatch(
+      /^competitive-analysis \(production\): Exa turned away the server's key, so page_history's stored-copy fallback is failing:\n- \d{4}-\d{2}-\d{2}: status 403 SNAPSHOT_NOT_ON_PLAN, 2 lookups$/,
+    );
+    const next = fakeFetcher();
+    await runScheduled(prod(), createExecutionContext(), "0 13 * * *", NOW, { run, fetcher: next.fetcher });
+    expect(next.posts).toEqual([]);
   });
 
   it("self-check calls run with selfCheck true", async () => {

@@ -25,6 +25,9 @@ const HEADING = /^(#{1,6})\s+(.+?)\s*#*$/;
 /** Exa's error tags are constants of its own, such as SNAPSHOT_NOT_ON_PLAN. Anything else isn't repeated. */
 const TAG = /^[A-Z][A-Z_]{1,40}$/;
 
+/** Statuses that mean the server's own key was turned away: not signed in, not paid up, or not allowed. */
+const KEY_REFUSED: readonly number[] = [401, 402, 403];
+
 const squash = (s: string): string => s.replace(/\s+/g, " ").trim().slice(0, MAX_FIELD_CHARS);
 
 /** The title and headings in Exa's Markdown text, or null when there's too little text to be a page's copy. */
@@ -93,8 +96,12 @@ function answerOf(body: unknown): StoredCopyOutcome | null {
  * A failure's detail holds the status and Exa's own tag and nothing else: Exa's messages can repeat the
  * address that was asked about. Only a response this code recognizes is an answer; anything else, a
  * redirect included, is a failure, so an outage is never taken for a page with no stored copy.
+ * `onKeyRefused` hears each answer that turned the key away, with the same detail and no address.
  */
-export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Promise<boolean>, reserve?: () => boolean): StoredCopySource {
+export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Promise<boolean>,
+  reserve?: () => boolean,
+  onKeyRefused?: (detail: string) => void,
+): StoredCopySource {
   return {
     async read(url, asOf, signal) {
       const late: StoredCopyOutcome = { ok: false, detail: "this call ran out of time" };
@@ -129,7 +136,10 @@ export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Pro
         }
         if (res.status !== 200) {
           const tag = (body as ExaBody | null)?.tag;
-          return { ok: false, detail: `status ${res.status}${typeof tag === "string" && TAG.test(tag) ? ` ${tag}` : ""}` };
+          const detail = `status ${res.status}${typeof tag === "string" && TAG.test(tag) ? ` ${tag}` : ""}`;
+          // The key, its plan or its balance: every lookup will fail until someone acts, so it is reported.
+          if (KEY_REFUSED.includes(res.status)) onKeyRefused?.(detail);
+          return { ok: false, detail };
         }
         return answerOf(body) ?? { ok: false, detail: "an answer in a shape this server doesn't know" };
       } catch {

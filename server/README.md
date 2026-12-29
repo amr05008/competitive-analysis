@@ -115,8 +115,11 @@ instead.
   never stored as "no copy". It is asked only after a rate limit from the archive or when the
   archive had nothing readable: not after a timeout or a 502, which a narrower range can get
   past, not when this server ran out of time, and never when the archive gave a readable
-  capture. The lookup ends at the call's hard deadline and sends nothing after it. The key's failure (HTTP 401 or 403) shows only as a note in
-  results: nothing alerts on it yet.
+  capture. The lookup ends at the call's hard deadline and sends nothing after it. When Exa turns
+  the key away (HTTP 401, 402 or 403: a bad key, an empty balance, a plan without the
+  feature), the lookup's status and Exa's own tag are counted
+  in the Limits object, with no address, and the 13:00 self-check run posts them to Discord
+  once. So a dead key is reported within a day, on production only, where the crons run.
 - To test a failure alert locally, put `DISCORD_WEBHOOK_URL` and `SELF_CHECK_FORCE_FAIL=1` in
   `.dev.vars` (git ignores it), run `npx wrangler dev --test-scheduled`, and open
   `http://localhost:8787/__scheduled?cron=5+13+*+*+*`. The forced failure works only in dev.

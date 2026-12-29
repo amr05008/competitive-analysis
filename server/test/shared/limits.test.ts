@@ -154,6 +154,46 @@ describe("the stored-copy cap", () => {
   });
 });
 
+describe("stored-copy key refusals", () => {
+  it("are counted by day and detail, and handed out once", async () => {
+    const result = await withStore(Date.UTC(2026, 9, 24, 12), (store, clock) => {
+      store.recordStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
+      store.recordStoredCopyRefusal("status 403 SNAPSHOT_NOT_ON_PLAN");
+      store.recordStoredCopyRefusal("status 401");
+      const first = store.takeStoredCopyRefusals();
+      const again = store.takeStoredCopyRefusals();
+      // A refusal after the report is reported again, with the day's running count.
+      store.recordStoredCopyRefusal("status 401");
+      clock.t += DAY_MS;
+      store.recordStoredCopyRefusal("status 401");
+      return { first, again, later: store.takeStoredCopyRefusals() };
+    });
+    expect(result.first).toEqual([
+      { day: "2026-10-24", detail: "status 401", n: 1 },
+      { day: "2026-10-24", detail: "status 403 SNAPSHOT_NOT_ON_PLAN", n: 2 },
+    ]);
+    expect(result.again).toEqual([]);
+    expect(result.later).toEqual([
+      { day: "2026-10-24", detail: "status 401", n: 2 },
+      { day: "2026-10-25", detail: "status 401", n: 1 },
+    ]);
+  });
+
+  it("stores nothing that isn't a status and one of Exa's tags, and prunes old days", async () => {
+    const result = await withStore(Date.UTC(2026, 9, 24, 12), (store, clock, sql) => {
+      for (const d of ["status 403 for https://example.com/x", "https://example.com/pricing", "", "status 403 lowercase", "HTTP 403"]) {
+        store.recordStoredCopyRefusal(d);
+      }
+      const junk = store.takeStoredCopyRefusals();
+      store.recordStoredCopyRefusal("status 402");
+      clock.t += (USAGE_RETENTION_DAYS + 1) * DAY_MS;
+      store.record("page_history", "ok");
+      return { junk, days: days(sql, "stored_copy_refusals"), columns: columns(sql, "stored_copy_refusals") };
+    });
+    expect(result).toEqual({ junk: [], days: [], columns: ["day", "detail", "n", "reported"] });
+  });
+});
+
 describe("makeDeps", () => {
   it("has no stored-copy source without the server's Exa key, and one with it", () => {
     expect(makeDeps({ ...env, EXA_API_KEY: undefined } as Env).storedCopy).toBeUndefined();

@@ -109,6 +109,27 @@ describe("exaStoredCopy", () => {
     expect(r).toEqual({ ok: false, detail: "status 403 SNAPSHOT_NOT_ON_PLAN" });
   });
 
+  it.each([401, 402, 403])("reports a %i as the key being turned away, with the detail and no address", async (status) => {
+    const heard: string[] = [];
+    const { fetcher } = fakeExa(() => Response.json({ error: "for https://example.com/secret-path", tag: "SNAPSHOT_NOT_ON_PLAN" }, { status }));
+    await exaStoredCopy(fetcher, "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/secret-path", "2026-09-01");
+    expect(heard).toEqual([`status ${status} SNAPSHOT_NOT_ON_PLAN`]);
+  });
+
+  it("doesn't report an outage, a rate limit, a missing page or a good answer as the key's fault", async () => {
+    const heard: string[] = [];
+    const answers = [
+      () => new Response("down", { status: 502 }),
+      () => Response.json({ tag: "RATE_LIMITED" }, { status: 429 }),
+      () => Response.json({ results: [], statuses: [{ status: "error", error: { tag: "CONTENT_NOT_CACHED" } }] }),
+      () => success("Pricing", PAGE),
+    ];
+    for (const answer of answers) {
+      await exaStoredCopy(fakeExa(answer).fetcher, "KEY", yes, undefined, (d) => heard.push(d)).read("https://example.com/", "2026-09-01");
+    }
+    expect(heard).toEqual([]);
+  });
+
   it("a tag that isn't one of Exa's constants is dropped", async () => {
     const { fetcher } = fakeExa(() => Response.json({ tag: "see https://example.com/x" }, { status: 500 }));
     expect(await exaStoredCopy(fetcher, "KEY", yes).read("https://example.com/x", "2026-09-01")).toEqual({ ok: false, detail: "status 500" });

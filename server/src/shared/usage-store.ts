@@ -9,6 +9,11 @@ const OUTCOMES: readonly Outcome[] = ["ok", "partial", ...ERROR_REASONS];
 
 export type UsageRow = { day: string; tool: ToolName; outcome: Outcome; n: number };
 
+/** A day's count of one way Exa turned the server's key away. */
+export type StoredCopyRefusal = { day: string; detail: string; n: number };
+
+const REFUSAL_DETAIL = /^status \d{3}(?: [A-Z][A-Z_]{1,40})?$/;
+
 const DAY_MS = 86_400_000;
 
 export function outcomeOf(result: ToolResult): Outcome {
@@ -18,7 +23,8 @@ export function outcomeOf(result: ToolResult): Outcome {
 /**
  * The daily call cap and the usage counts, in the Limits object's SQLite.
  * A "day" is a UTC calendar day. `calls` holds how many calls each day
- * admitted, and `stored_copy` how many requests went to Exa; `usage` holds a count per day, tool and outcome, and nothing else:
+ * admitted, `stored_copy` how many requests went to Exa and `stored_copy_refusals` how often Exa turned
+ * the server's key away; `usage` holds a count per day, tool and outcome, and nothing else:
  * no inputs, no addresses, no identifiers.
  */
 export class UsageStore {
@@ -34,6 +40,9 @@ export class UsageStore {
     sql.exec("CREATE TABLE IF NOT EXISTS calls (day TEXT PRIMARY KEY, n INTEGER NOT NULL)");
     sql.exec(
       "CREATE TABLE IF NOT EXISTS stored_copy (day TEXT PRIMARY KEY, n INTEGER NOT NULL)",
+    );
+    sql.exec(
+      "CREATE TABLE IF NOT EXISTS stored_copy_refusals (day TEXT NOT NULL, detail TEXT NOT NULL, n INTEGER NOT NULL, reported INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, detail))",
     );
     sql.exec(
       "CREATE TABLE IF NOT EXISTS usage (day TEXT NOT NULL, tool TEXT NOT NULL, outcome TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, tool, outcome))",
@@ -58,6 +67,28 @@ export class UsageStore {
     return true;
   }
 
+  /**
+   * Counts one answer that turned the server's Exa key away. Only a status and one of Exa's own tags is
+   * stored, in the shape this server builds, so nothing a caller typed can end up here.
+   */
+  recordStoredCopyRefusal(detail: string): void {
+    if (!REFUSAL_DETAIL.test(detail)) return;
+    this.#sql.exec(
+      "INSERT INTO stored_copy_refusals (day, detail, n) VALUES (?, ?, 1) ON CONFLICT (day, detail) DO UPDATE SET n = n + 1, reported = 0",
+      utcDay(this.#now()),
+      detail,
+    );
+  }
+
+  /** The refusals not yet reported, oldest first, marking them reported: each is handed out once. */
+  takeStoredCopyRefusals(): StoredCopyRefusal[] {
+    const rows = this.#sql
+      .exec<StoredCopyRefusal>("SELECT day, detail, n FROM stored_copy_refusals WHERE reported = 0 ORDER BY day, detail")
+      .toArray();
+    this.#sql.exec("UPDATE stored_copy_refusals SET reported = 1 WHERE reported = 0");
+    return rows;
+  }
+
   /** Adds one to today's count for this tool and outcome. The first record of a day prunes old rows. */
   record(tool: ToolName, outcome: Outcome): void {
     // Only known names are stored, so nothing a caller typed can end up here.
@@ -68,6 +99,7 @@ export class UsageStore {
       this.#sql.exec("DELETE FROM usage WHERE day < ?", cutoff);
       this.#sql.exec("DELETE FROM calls WHERE day < ?", cutoff);
       this.#sql.exec("DELETE FROM stored_copy WHERE day < ?", cutoff);
+      this.#sql.exec("DELETE FROM stored_copy_refusals WHERE day < ?", cutoff);
       this.#prunedDay = day;
     }
     this.#sql.exec(
