@@ -30,7 +30,8 @@ export function storedCopyDates(now: number, from: string, to: string): string[]
 /**
  * The page's stored copies at the dates in range, compared between neighbours. Null when fewer than two
  * dates fall in the range, so nothing was asked. Each date is one request unless cached; a failed one is
- * noted and never retried, and only an answer (a copy, or none stored) is cached.
+ * noted and never retried, and only an answer (a copy, or none stored) is cached. `signal` is the call's
+ * deadline: once it aborts, nothing more is sent.
  */
 export async function storedCopyWindows(
   source: StoredCopySource,
@@ -38,6 +39,7 @@ export async function storedCopyWindows(
   url: string,
   range: { from: string; to: string },
   now: number,
+  signal?: AbortSignal,
 ): Promise<{ windows: StoredCopyWindow[]; notes: string[] } | null> {
   const dates = storedCopyDates(now, range.from, range.to);
   if (dates.length < 2) return null;
@@ -50,7 +52,7 @@ export async function storedCopyWindows(
         `exa:${asOf}:${url}`,
         asOf === today ? TTL_STORED_COPY_TODAY : TTL_STORED_COPY,
         async () => {
-          const r = await source.read(url, asOf);
+          const r = await source.read(url, asOf, signal);
           if (!r.ok) {
             failures.push(r.detail);
             return null;
@@ -74,17 +76,18 @@ export async function storedCopyWindows(
     }
     return { windows: [], notes };
   }
-  const windows = readable.slice(1).map((after, k) => {
-    const before = readable[k];
-    return {
-      from: before.asOf,
-      to: after.asOf,
-      source: "exa",
-      changed: storedCopyChanged(before.copy, after.copy),
-      before: before.copy,
-      after: after.copy,
-    };
-  });
+  // A pair with no field in common says nothing, so it is left out rather than called unchanged.
+  const windows: StoredCopyWindow[] = [];
+  for (let k = 1; k < readable.length; k++) {
+    const before = readable[k - 1];
+    const after = readable[k];
+    const changed = storedCopyChanged(before.copy, after.copy);
+    if (changed !== null) windows.push({ from: before.asOf, to: after.asOf, source: "exa", changed, before: before.copy, after: after.copy });
+  }
+  if (!windows.length) {
+    notes.push("Exa's stored copies of this page share no title or heading to compare");
+    return { windows, notes };
+  }
   notes.unshift(
     `${STORED_COPY_USED} compares the page's title and headings in Exa's stored copies as of ${readable.map((a) => a.asOf).join(", ")}; ` +
       "those are the dates asked about, not capture dates, a stored copy can't be opened by link, and no change between two dates can also mean no new copy was stored",

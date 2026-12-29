@@ -74,14 +74,14 @@ describe("storedCopyWindows", () => {
   it("a failure is noted with its detail, isn't retried and isn't cached", async () => {
     const cache = await freshCache();
     const failing = fakeSource({
-      "2026-05-01": { ok: false, detail: "HTTP 403 SNAPSHOT_NOT_ON_PLAN" },
-      "2026-07-01": { ok: false, detail: "HTTP 403 SNAPSHOT_NOT_ON_PLAN" },
-      "2026-09-01": { ok: false, detail: "HTTP 403 SNAPSHOT_NOT_ON_PLAN" },
-      "2026-12-29": { ok: false, detail: "HTTP 403 SNAPSHOT_NOT_ON_PLAN" },
+      "2026-05-01": { ok: false, detail: "status 403 SNAPSHOT_NOT_ON_PLAN" },
+      "2026-07-01": { ok: false, detail: "status 403 SNAPSHOT_NOT_ON_PLAN" },
+      "2026-09-01": { ok: false, detail: "status 403 SNAPSHOT_NOT_ON_PLAN" },
+      "2026-12-29": { ok: false, detail: "status 403 SNAPSHOT_NOT_ON_PLAN" },
     });
     const r = (await storedCopyWindows(failing, cache, URL_, RANGE, NOW))!;
     expect(r.windows).toEqual([]);
-    expect(r.notes).toEqual(["the stored-copy lookup (Exa) failed for 4 of 4 dates (HTTP 403 SNAPSHOT_NOT_ON_PLAN) and wasn't retried"]);
+    expect(r.notes).toEqual(["the stored-copy lookup (Exa) failed for 4 of 4 dates (status 403 SNAPSHOT_NOT_ON_PLAN) and wasn't retried"]);
     expect(failing.asked).toHaveLength(4);
     const working = fakeSource({ "2026-05-01": { ok: true, copy: copy("A") }, "2026-12-29": { ok: true, copy: copy("A") } });
     await storedCopyWindows(working, cache, URL_, RANGE, NOW);
@@ -96,6 +96,32 @@ describe("storedCopyWindows", () => {
     const r = (await storedCopyWindows(again, cache, URL_, RANGE, NOW))!;
     expect(again.asked).toEqual([]);
     expect(r.windows).toHaveLength(1);
+  });
+
+  it("an outage isn't cached as missing history: the next call asks again and compares", async () => {
+    const cache = await freshCache();
+    const down = Object.fromEntries(["2026-05-01", "2026-07-01", "2026-09-01", "2026-12-29"].map((d) => [d, { ok: false, detail: "an unreadable answer" } as const]));
+    expect((await storedCopyWindows(fakeSource(down), cache, URL_, RANGE, NOW))!.windows).toEqual([]);
+    const up = fakeSource({ "2026-05-01": { ok: true, copy: copy("A") }, "2026-12-29": { ok: true, copy: copy("B") } });
+    const r = (await storedCopyWindows(up, cache, URL_, RANGE, NOW))!;
+    expect(up.asked).toHaveLength(4);
+    expect(r.windows).toHaveLength(1);
+  });
+
+  it("leaves out a pair with no field in common, and says so when none is left", async () => {
+    const titled: StoredCopy = { title: "Pricing", headline: "", subheadings: [] };
+    const headed: StoredCopy = { title: "", headline: "Plans", subheadings: [] };
+    const source = fakeSource({ "2026-05-01": { ok: true, copy: titled }, "2026-12-29": { ok: true, copy: headed } });
+    const r = (await storedCopyWindows(source, await freshCache(), URL_, RANGE, NOW))!;
+    expect(r.windows).toEqual([]);
+    expect(r.notes).toEqual(["Exa's stored copies of this page share no title or heading to compare"]);
+  });
+
+  it("hands the call's deadline to every read", async () => {
+    const seen: (AbortSignal | undefined)[] = [];
+    const signal = new AbortController().signal;
+    await storedCopyWindows({ read: async (_u, _d, s) => (seen.push(s), { ok: true, copy: null }) }, await freshCache(), URL_, RANGE, NOW, signal);
+    expect(seen).toEqual([signal, signal, signal, signal]);
   });
 
   it("asks nothing when fewer than two dates fall in the range", async () => {

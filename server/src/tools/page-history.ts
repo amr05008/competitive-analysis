@@ -368,13 +368,22 @@ export async function pageHistory(
     range.from.replace("-", ""),
     range.to.replace("-", ""),
   );
-  // Exa's stored copies stand in when the archive gave nothing to read. Never when this server ran out
-  // of time or turned the request away itself: that isn't the archive failing, and a retry will do better.
-  const storedCopy = async () =>
-    deps.storedCopy && !budget.timeUp ? storedCopyWindows(deps.storedCopy, deps.cache, page.url, range, deps.now()) : null;
+  // Exa's stored copies stand in when the archive itself said no, or had nothing to read. Never when
+  // this server ran out of time or turned the request away itself, and never for a failure a narrower
+  // range or a later call can get past (a timeout, a 502): those still have dated captures to give.
+  // The whole lookup ends at the hard deadline, and nothing is sent after it.
+  const storedCopy = async () => {
+    const source = deps.storedCopy;
+    if (!source || budget.timeUp) return null;
+    const signal = budget.signal();
+    return budget.race(
+      () => storedCopyWindows(source, deps.cache, page.url, range, deps.now(), signal),
+      () => ({ windows: [], notes: ["the stored-copy lookup (Exa) was cut at the call's time limit"] }),
+    );
+  };
 
   if (!listed.ok) {
-    const stored = listed.reason === "source_rate_limited" || listed.reason === "source_unavailable" ? await storedCopy() : null;
+    const stored = listed.reason === "source_rate_limited" ? await storedCopy() : null;
     // Keep the notes: the earliest-capture lookup's failure is often what caused this one.
     if (!stored?.windows.length) {
       return { ...errorResult(listed.reason, listed.detail, [listed.url], deps.now()), notes: [...notes, ...(stored?.notes ?? [])] };
@@ -438,7 +447,7 @@ export async function pageHistory(
   let storedWindows: StoredCopyWindow[] | null = null;
   const archiveGaveNothing =
     !search.reads.some((r) => typeof r === "object") &&
-    (!search.stop || (search.stop.kind === "refused" && search.stop.failure.reason !== "server_busy"));
+    (!search.stop || (search.stop.kind === "refused" && search.stop.failure.reason === "source_rate_limited"));
   if (archiveGaveNothing) {
     const stored = await storedCopy();
     if (stored) {

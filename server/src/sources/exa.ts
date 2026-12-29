@@ -9,11 +9,14 @@ import { REFUSED_STATUS, type Fetcher } from "../shared/http";
  */
 export type StoredCopy = { title: string; headline: string; subheadings: string[] };
 
-/** `copy` is null when Exa has no copy of the page by that date, or one with too little text to compare. */
+/** `copy` is null when Exa has no copy of the page by that date, or one with no title or heading to compare. */
 export type StoredCopyOutcome = { ok: true; copy: StoredCopy | null } | { ok: false; detail: string };
 
-/** Reads one page as of one UTC date (YYYY-MM-DD). Never throws. */
-export type StoredCopySource = { read: (url: string, asOf: string) => Promise<StoredCopyOutcome> };
+/**
+ * Reads one page as of one UTC date (YYYY-MM-DD). Never throws. With `signal`, nothing is sent once it
+ * has aborted, and a request in flight is cut.
+ */
+export type StoredCopySource = { read: (url: string, asOf: string, signal?: AbortSignal) => Promise<StoredCopyOutcome> };
 
 const ENDPOINT = "https://api.exa.ai/contents";
 const MAX_FIELD_CHARS = 200;
@@ -35,76 +38,102 @@ export function copyFromText(title: unknown, text: unknown): StoredCopy | null {
     const m = HEADING.exec(line);
     if (m && squash(m[2])) headings.push({ level: m[1].length, text: squash(m[2]) });
   }
-  const top = headings.find((h) => h.level <= 2) ?? headings[0];
+  // The main heading is the first of the highest level present: a banner's h2 above the h1 isn't it.
+  const level = Math.min(...headings.map((h) => h.level));
+  const top = headings.find((h) => h.level === level);
   const subheadings = [...new Set(headings.filter((h) => h !== top).map((h) => h.text))].slice(0, MAX_SUBHEADINGS);
-  return { title: typeof title === "string" ? squash(title) : "", headline: top?.text ?? "", subheadings };
+  const copy = { title: typeof title === "string" ? squash(title) : "", headline: top?.text ?? "", subheadings };
+  // Text with neither a title nor a heading gives nothing to compare.
+  return copy.title || copy.headline ? copy : null;
 }
 
 const words = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /**
- * Whether two stored copies differ in title or main heading. Case, spacing and punctuation don't
- * count, and a copy with no heading is compared by title alone. Subheadings are shown but never
- * decide it: on live pages they reshuffle between copies of the same page (carousels, logo rows).
+ * Whether two stored copies differ in title or main heading, or null when they share neither field, so
+ * nothing can be said. Only a field both copies have is compared: a title or heading missing from one is
+ * an extraction gap, not a change. Case, spacing and punctuation don't count. Subheadings are shown but
+ * never decide it: on live pages they reshuffle between copies of the same page (carousels, logo rows).
  */
-export function storedCopyChanged(a: StoredCopy, b: StoredCopy): boolean {
-  if (words(a.title) !== words(b.title)) return true;
-  return a.headline !== "" && b.headline !== "" && words(a.headline) !== words(b.headline);
+export function storedCopyChanged(a: StoredCopy, b: StoredCopy): boolean | null {
+  const titles = a.title !== "" && b.title !== "";
+  const headlines = a.headline !== "" && b.headline !== "";
+  if (!titles && !headlines) return null;
+  return (titles && words(a.title) !== words(b.title)) || (headlines && words(a.headline) !== words(b.headline));
 }
 
 type ExaBody = {
   tag?: unknown;
-  results?: { url?: unknown; title?: unknown; text?: unknown }[];
-  statuses?: { status?: unknown; error?: { tag?: unknown } }[];
+  results?: ({ url?: unknown; title?: unknown; text?: unknown } | null)[];
+  statuses?: ({ status?: unknown; error?: { tag?: unknown } } | null)[];
 };
+
+/** The answer for one page in a 200 response, or null when the response isn't one this code knows. */
+function answerOf(body: unknown): StoredCopyOutcome | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { statuses, results } = body as ExaBody;
+  if (!Array.isArray(statuses) || statuses.length !== 1) return null;
+  const status = statuses[0];
+  if (status?.status === "error") {
+    const tag = status.error?.tag;
+    if (tag === "CONTENT_NOT_CACHED") return { ok: true, copy: null };
+    return { ok: false, detail: typeof tag === "string" && TAG.test(tag) ? tag : "the page could not be read" };
+  }
+  if (status?.status !== "success" || !Array.isArray(results) || results.length !== 1) return null;
+  const result = results[0];
+  if (typeof result !== "object" || result === null || typeof result.text !== "string") return null;
+  return { ok: true, copy: copyFromText(result.title, result.text) };
+}
 
 /**
  * Exa's /contents with `snapshotAsOf`, on the server's own key. `admit` is asked before each request and
- * answers false once the day's cap is spent. A failure's detail holds the HTTP status and Exa's own tag
- * and nothing else: Exa's messages can repeat the address that was asked about.
+ * answers false once the day's cap is spent; `room`, when given, says whether this call may still make a
+ * request, and is asked first so a request that can't be sent doesn't spend the day's allowance. A
+ * failure's detail holds the status and Exa's own tag and nothing else: Exa's messages can repeat the
+ * address that was asked about. Only a response this code recognizes is an answer; anything else, a
+ * redirect included, is a failure, so an outage is never taken for a page with no stored copy.
  */
-export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Promise<boolean>): StoredCopySource {
+export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Promise<boolean>, room?: () => boolean): StoredCopySource {
   return {
-    async read(url, asOf) {
+    async read(url, asOf, signal) {
+      const late: StoredCopyOutcome = { ok: false, detail: "this call ran out of time" };
+      if (signal?.aborted) return late;
+      if (room && !room()) return { ok: false, detail: "this server's per-request limit was reached" };
       let allowed: boolean;
       try {
         allowed = await admit();
       } catch {
-        allowed = false;
+        return { ok: false, detail: "this server's limits are unavailable" };
       }
       if (!allowed) return { ok: false, detail: "its daily limit is reached; try again after 00:00 UTC" };
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), STORED_COPY_TIMEOUT_MS);
+      // Admission can take a while; nothing is sent after the call's own deadline.
+      if (signal?.aborted) return late;
+      const timeout = AbortSignal.timeout(STORED_COPY_TIMEOUT_MS);
       try {
         const res = await fetcher(ENDPOINT, {
           method: "POST",
           headers: { "x-api-key": apiKey, "content-type": "application/json", "user-agent": USER_AGENT },
           body: JSON.stringify({ urls: [url], text: { maxCharacters: STORED_COPY_MAX_CHARS }, snapshotAsOf: asOf }),
-          signal: controller.signal,
+          // A redirect would carry the key to wherever it points.
+          redirect: "manual",
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
-        let body: ExaBody = {};
-        try {
-          body = (await res.json()) as ExaBody;
-        } catch {
-          // an unreadable body leaves only the status to report
-        }
         if (res.status === REFUSED_STATUS) return { ok: false, detail: "this server's per-request limit was reached" };
+        let body: unknown;
+        try {
+          body = await res.json();
+        } catch {
+          if (signal?.aborted) return late;
+          return { ok: false, detail: res.status === 200 ? "an unreadable answer" : `status ${res.status}` };
+        }
         if (res.status !== 200) {
-          const tag = typeof body.tag === "string" && TAG.test(body.tag) ? ` ${body.tag}` : "";
-          return { ok: false, detail: `HTTP ${res.status}${tag}` };
+          const tag = (body as ExaBody | null)?.tag;
+          return { ok: false, detail: `status ${res.status}${typeof tag === "string" && TAG.test(tag) ? ` ${tag}` : ""}` };
         }
-        const status = body.statuses?.[0];
-        if (status?.status === "error") {
-          const tag = status.error?.tag;
-          if (tag === "CONTENT_NOT_CACHED") return { ok: true, copy: null };
-          return { ok: false, detail: typeof tag === "string" && TAG.test(tag) ? tag : "the page could not be read" };
-        }
-        const result = body.results?.[0];
-        return { ok: true, copy: result ? copyFromText(result.title, result.text) : null };
+        return answerOf(body) ?? { ok: false, detail: "an answer in a shape this server doesn't know" };
       } catch {
-        return { ok: false, detail: controller.signal.aborted ? "timed out" : "connection failed" };
-      } finally {
-        clearTimeout(timer);
+        if (signal?.aborted) return late;
+        return { ok: false, detail: timeout.aborted ? "timed out" : "connection failed" };
       }
     },
   };

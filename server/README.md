@@ -111,8 +111,11 @@ instead.
   about, never capture dates, and prices aren't read from its text. It sends the page address to
   Exa from the Worker, on the server's own paid key; at most `STORED_COPY_DAILY_CAP` requests a
   day, counted in the Limits object; answers are cached (30 days, one for today's); a failure is
-  noted and never retried. It isn't asked when this server ran out of time, and never when the
-  archive gave a readable capture. The key's failure (HTTP 401 or 403) shows only as a note in
+  noted and never retried, and only an answer this code recognizes is cached, so an outage is
+  never stored as "no copy". It is asked only after a rate limit from the archive or when the
+  archive had nothing readable: not after a timeout or a 502, which a narrower range can get
+  past, not when this server ran out of time, and never when the archive gave a readable
+  capture. The lookup ends at the call's hard deadline and sends nothing after it. The key's failure (HTTP 401 or 403) shows only as a note in
   results: nothing alerts on it yet.
 - To test a failure alert locally, put `DISCORD_WEBHOOK_URL` and `SELF_CHECK_FORCE_FAIL=1` in
   `.dev.vars` (git ignores it), run `npx wrangler dev --test-scheduled`, and open
