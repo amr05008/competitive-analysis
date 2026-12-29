@@ -3,6 +3,7 @@ import { TOOL_NAMES, type HnResult, type JobOpeningsResult, type PageHistoryResu
 import { postDiscord } from "./discord";
 import type { runTool } from "./mcp";
 import { limitsStub } from "./shared/limits";
+import { ARCHIVE_REFUSED, NONE_CHECKED } from "./tools/page-history";
 import type { UsageRow } from "./shared/usage-store";
 
 const DAY_MS = 86_400_000;
@@ -36,7 +37,9 @@ export const SELF_CHECKS: SelfCheck[] = [
       if (r.status === "error") return errorDetail(r);
       if (!((r.captures_in_range ?? 0) > 0)) return "no captures in range";
       if (!r.first_capture) return "no first capture";
-      return null;
+      // The index can answer while the archive refuses every capture, and then the tool has no history
+      // to give. The note is the only record of why: the server keeps no logs.
+      return (r.notes ?? []).find((n) => n.startsWith(ARCHIVE_REFUSED) || n === NONE_CHECKED) ?? null;
     },
   },
   {

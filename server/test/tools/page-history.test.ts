@@ -5,6 +5,7 @@ import type { ArchiveFetch } from "../../src/shared/http";
 import type { CaptureRow } from "../../src/sources/wayback";
 import { callDeps, type ToolDeps } from "../../src/tools";
 import { pageHistory } from "../../src/tools/page-history";
+import { SELF_CHECKS } from "../../src/selfcheck";
 import { Subrequests } from "../../src/shared/subrequests";
 import { fakeArchive, type FakeArchive } from "../helpers/fake-archive";
 import { fakeFetch } from "../helpers/fake-fetch";
@@ -277,6 +278,15 @@ describe("page_history: budget, deadline and failures", () => {
     // The two index queries aren't budgeted; four captures are.
     expect(fake.calls).toHaveLength(6);
     expect(r.fetches_used).toBe(6);
+  });
+
+  it("the self-check passes a healthy answer and fails one the archive refused", async () => {
+    const check = SELF_CHECKS.find((c) => c.tool === "page_history")!;
+    expect(check.pass(await call(JAN, fakeArchive(copies((i) => (i < 2 ? "Alpha" : "Bravo")))))).toBeNull();
+    const refused = await call(JAN, fakeArchive({ ...copies((i) => (i < 2 ? "Alpha" : "Bravo")), failAt: 5 }));
+    expect(refused.captures_in_range).toBeGreaterThan(0);
+    expect(refused.first_capture).toBeTruthy();
+    expect(check.pass(refused)).toContain("HTTP 429");
   });
 
   it("an archive refusal midway returns what's done", async () => {
