@@ -119,7 +119,8 @@ instead.
   the key away (HTTP 401, 402 or 403: a bad key, an empty balance, a plan without the
   feature), the status and Exa's own tag are counted in the Limits object, with no address. The
   next 13:00 UTC run after a refusal posts the new counts to Discord, and marks them reported
-  only once Discord has taken the message, so a failed post goes out again the next day. It is
+  only once Discord has taken the message, so a failed post goes out again the next day. One
+  report holds at most 20 kinds of refusal; more wait for the next run. It is
   production only, where the crons run, and it reports a refusal that happened: while the
   archive keeps answering, nothing asks Exa, and a dead key stays unseen.
 - To test a failure alert locally, put `DISCORD_WEBHOOK_URL` and `SELF_CHECK_FORCE_FAIL=1` in

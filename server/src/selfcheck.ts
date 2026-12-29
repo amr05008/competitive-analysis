@@ -4,7 +4,7 @@ import { postDiscord } from "./discord";
 import type { runTool } from "./mcp";
 import { limitsStub } from "./shared/limits";
 import { ARCHIVE_REFUSED, NONE_CHECKED, NONE_READABLE } from "./tools/page-history";
-import type { UsageRow } from "./shared/usage-store";
+import type { StoredCopyRefusal, UsageRow } from "./shared/usage-store";
 
 const DAY_MS = 86_400_000;
 
@@ -171,16 +171,28 @@ export async function runScheduled(
   // acknowledged only once Discord has taken the message, so a failed post is sent again by the next run.
   if (tool === "page_history") {
     const head = `competitive-analysis (${env.ENVIRONMENT}): Exa turned away the server's key, so page_history's stored-copy fallback is failing. New since the last report:`;
+    const limits = limitsStub(env);
+    let refusals: StoredCopyRefusal[] | null = null;
     try {
-      const limits = limitsStub(env);
-      const refusals = await limits.pendingStoredCopyRefusals();
-      if (refusals.length > 0) {
-        const lines = refusals.map((r) => `- ${r.day}: ${r.detail}, ${r.n} ${r.n === 1 ? "lookup" : "lookups"}`);
-        if (await postDiscord(deps.fetcher, env.DISCORD_WEBHOOK_URL, [head, ...lines].join("\n"))) await limits.ackStoredCopyRefusals(refusals);
-      }
+      refusals = await limits.pendingStoredCopyRefusals();
     } catch {
       // The Limits object couldn't be read. Said plainly, since silence here would look like a healthy key.
       await postDiscord(deps.fetcher, env.DISCORD_WEBHOOK_URL, `competitive-analysis (${env.ENVIRONMENT}): the count of Exa key refusals is unavailable today`);
+    }
+    if (refusals && refusals.length > 0) {
+      const lines = refusals.map((r) => `- ${r.day}: ${r.detail}, ${r.n} ${r.n === 1 ? "lookup" : "lookups"}`);
+      if (await postDiscord(deps.fetcher, env.DISCORD_WEBHOOK_URL, [head, ...lines].join("\n"))) {
+        try {
+          await limits.ackStoredCopyRefusals(refusals);
+        } catch {
+          // The report went out and couldn't be marked, so the next run sends the same counts again.
+          await postDiscord(
+            deps.fetcher,
+            env.DISCORD_WEBHOOK_URL,
+            `competitive-analysis (${env.ENVIRONMENT}): the Exa key report above couldn't be marked as sent, so it may repeat`,
+          );
+        }
+      }
     }
   }
   if (cron === SUMMARY_CRON && new Date(now).getUTCDay() === 1) {

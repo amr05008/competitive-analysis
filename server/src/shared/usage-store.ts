@@ -9,8 +9,11 @@ const OUTCOMES: readonly Outcome[] = ["ok", "partial", ...ERROR_REASONS];
 
 export type UsageRow = { day: string; tool: ToolName; outcome: Outcome; n: number };
 
-/** A day's count of one way Exa turned the server's key away. */
-export type StoredCopyRefusal = { day: string; detail: string; n: number };
+/**
+ * One way Exa turned the server's key away on one day: `n` is how many are new since the last
+ * acknowledgement, and `total` the day's count when this was read, which is what an acknowledgement names.
+ */
+export type StoredCopyRefusal = { day: string; detail: string; n: number; total: number };
 
 /** The most rows in one report: each is a line of at most about 80 characters, and the message must fit Discord's limit. */
 export const REFUSALS_PER_REPORT = 20;
@@ -86,22 +89,25 @@ export class UsageStore {
   /**
    * The refusals not yet acknowledged, oldest first, at most REFUSALS_PER_REPORT: `n` is how many are
    * new since the last acknowledgement. Reading changes nothing, so a report that fails to send is
-   * still pending.
+   * still pending; kinds past the limit wait for the next report.
    */
   pendingStoredCopyRefusals(): StoredCopyRefusal[] {
     return this.#sql
       .exec<StoredCopyRefusal>(
-        "SELECT day, detail, n - acked AS n FROM stored_copy_refusals WHERE n > acked ORDER BY day, detail LIMIT ?",
+        "SELECT day, detail, n - acked AS n, n AS total FROM stored_copy_refusals WHERE n > acked ORDER BY day, detail LIMIT ?",
         REFUSALS_PER_REPORT,
       )
       .toArray();
   }
 
-  /** Marks these counts as reported. A refusal counted since they were read stays pending. */
+  /**
+   * Marks these rows as reported up to the total each was read at. A refusal counted since then stays
+   * pending, and two reports of the same reading acknowledge it once, not twice.
+   */
   ackStoredCopyRefusals(rows: StoredCopyRefusal[]): void {
     for (const r of rows) {
-      if (!Number.isInteger(r.n) || r.n <= 0) continue;
-      this.#sql.exec("UPDATE stored_copy_refusals SET acked = MIN(n, acked + ?) WHERE day = ? AND detail = ?", r.n, r.day, r.detail);
+      if (!Number.isInteger(r.total) || r.total <= 0) continue;
+      this.#sql.exec("UPDATE stored_copy_refusals SET acked = MIN(n, MAX(acked, ?)) WHERE day = ? AND detail = ?", r.total, r.day, r.detail);
     }
   }
 

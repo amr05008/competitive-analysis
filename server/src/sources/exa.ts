@@ -134,7 +134,11 @@ export function exaStoredCopy(fetcher: Fetcher, apiKey: string, admit: () => Pro
         } catch {
           parsed = false;
         }
-        if (!parsed && signal?.aborted) return late;
+        // The status is known from the headers, so a refusal is reported even when the call's deadline
+        // cut the body short. The caller still hears that the call ran out of time.
+        const cut = !parsed && signal?.aborted === true;
+        if (cut && KEY_REFUSED.includes(res.status)) onKeyRefused?.(`status ${res.status}`);
+        if (cut) return late;
         if (res.status !== 200) {
           // The status alone decides what this is; the body only adds Exa's tag when it has one.
           const tag = parsed ? (body as ExaBody | null)?.tag : undefined;

@@ -172,23 +172,39 @@ describe("stored-copy key refusals", () => {
       return { first, unread, afterAck, later: store.pendingStoredCopyRefusals() };
     });
     const both = [
-      { day: "2026-10-24", detail: "status 401", n: 1 },
-      { day: "2026-10-24", detail: "status 403 SNAPSHOT_NOT_ON_PLAN", n: 2 },
+      { day: "2026-10-24", detail: "status 401", n: 1, total: 1 },
+      { day: "2026-10-24", detail: "status 403 SNAPSHOT_NOT_ON_PLAN", n: 2, total: 2 },
     ];
     expect(result.first).toEqual(both);
     expect(result.unread).toEqual(both);
-    expect(result.afterAck).toEqual([{ day: "2026-10-24", detail: "status 401", n: 1 }]);
-    expect(result.later).toEqual([{ day: "2026-10-25", detail: "status 401", n: 1 }]);
+    expect(result.afterAck).toEqual([{ day: "2026-10-24", detail: "status 401", n: 1, total: 2 }]);
+    expect(result.later).toEqual([{ day: "2026-10-25", detail: "status 401", n: 1, total: 1 }]);
   });
 
-  it("an acknowledgement can't go past what was counted, and ignores counts that aren't", async () => {
+  it("two reports of the same reading acknowledge it once: a refusal between them stays pending", async () => {
+    const pending = await withStore(Date.UTC(2026, 9, 24, 12), (store) => {
+      store.recordStoredCopyRefusal("status 402");
+      const one = store.pendingStoredCopyRefusals();
+      const two = store.pendingStoredCopyRefusals();
+      store.recordStoredCopyRefusal("status 402");
+      store.ackStoredCopyRefusals(one);
+      store.ackStoredCopyRefusals(two);
+      return store.pendingStoredCopyRefusals();
+    });
+    expect(pending).toEqual([{ day: "2026-10-24", detail: "status 402", n: 1, total: 2 }]);
+  });
+
+  it("an acknowledgement can't go past what was counted, and ignores totals that aren't", async () => {
     const pending = await withStore(Date.UTC(2026, 9, 24, 12), (store) => {
       store.recordStoredCopyRefusal("status 401");
-      store.ackStoredCopyRefusals([{ day: "2026-10-24", detail: "status 401", n: 50 }, { day: "2026-10-24", detail: "status 401", n: -3 }]);
+      store.ackStoredCopyRefusals([
+        { day: "2026-10-24", detail: "status 401", n: 1, total: 50 },
+        { day: "2026-10-24", detail: "status 401", n: 1, total: -3 },
+      ]);
       store.recordStoredCopyRefusal("status 401");
       return store.pendingStoredCopyRefusals();
     });
-    expect(pending).toEqual([{ day: "2026-10-24", detail: "status 401", n: 1 }]);
+    expect(pending).toEqual([{ day: "2026-10-24", detail: "status 401", n: 1, total: 2 }]);
   });
 
   it("stores nothing that isn't a status and one of Exa's tags, and prunes old days", async () => {

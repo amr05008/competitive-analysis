@@ -236,6 +236,16 @@ describe("scheduled self-check", () => {
       expect(second.posts[0]!.body.content.split("\n").slice(1)).toHaveLength(6);
     });
 
+    it("a report that goes out but can't be marked says it may repeat, not that the counts are unavailable", async () => {
+      const row = { day: "2026-10-24", detail: "status 401", n: 1, total: 1 };
+      const half = { ...prod(), LIMITS: { idFromName: () => "x", get: () => ({ pendingStoredCopyRefusals: async () => [row], ackStoredCopyRefusals: async () => { throw new Error("storage down"); } }) } } as unknown as Env;
+      const { fetcher, posts } = fakeFetcher();
+      await runScheduled(half, createExecutionContext(), "0 13 * * *", NOW, { run: fakeRunner().run, fetcher });
+      expect(posts).toHaveLength(2);
+      expect(posts[0]!.body.content).toMatch(/status 401, 1 lookup$/);
+      expect(posts[1]!.body.content).toBe("competitive-analysis (production): the Exa key report above couldn't be marked as sent, so it may repeat");
+    });
+
     it("says so when the counts can't be read", async () => {
       const broken = { ...prod(), LIMITS: { idFromName: () => "x", get: () => ({ pendingStoredCopyRefusals: async () => { throw new Error("storage down at https://example.com/x"); } }) } } as unknown as Env;
       const { fetcher, posts } = fakeFetcher();
