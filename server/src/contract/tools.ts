@@ -120,7 +120,7 @@ export const pageHistoryOutput = {
         from: z.string().describe("The earlier date asked about, as YYYY-MM-DD."),
         to: z.string().describe("The later date asked about, as YYYY-MM-DD."),
         source: z.string().describe("Whose stored copies these are; today always exa."),
-        changed: z.boolean().describe("Whether the title or headings differ between the two copies."),
+        changed: z.boolean().describe("Whether the title or main heading differs between the two copies; subheadings never decide it."),
         before: storedCopy.describe("The newest copy stored on or before the earlier date."),
         after: storedCopy.describe("The newest copy stored on or before the later date."),
       }),

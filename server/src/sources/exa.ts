@@ -40,8 +40,17 @@ export function copyFromText(title: unknown, text: unknown): StoredCopy | null {
   return { title: typeof title === "string" ? squash(title) : "", headline: top?.text ?? "", subheadings };
 }
 
-/** What two copies are compared by: case and spacing don't count as a change. */
-export const storedCopyKey = (c: StoredCopy): string => [c.title, c.headline, ...c.subheadings].join("\n").toLowerCase();
+const words = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Whether two stored copies differ in title or main heading. Case, spacing and punctuation don't
+ * count, and a copy with no heading is compared by title alone. Subheadings are shown but never
+ * decide it: on live pages they reshuffle between copies of the same page (carousels, logo rows).
+ */
+export function storedCopyChanged(a: StoredCopy, b: StoredCopy): boolean {
+  if (words(a.title) !== words(b.title)) return true;
+  return a.headline !== "" && b.headline !== "" && words(a.headline) !== words(b.headline);
+}
 
 type ExaBody = {
   tag?: unknown;

@@ -321,7 +321,7 @@
                 },
                 "changed": {
                   "type": "boolean",
-                  "description": "Whether the title or headings differ between the two copies."
+                  "description": "Whether the title or main heading differs between the two copies; subheadings never decide it."
                 },
                 "before": {
                   "type": "object",

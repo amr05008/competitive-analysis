@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REFUSED_STATUS, type Fetcher } from "../../src/shared/http";
-import { copyFromText, exaStoredCopy, storedCopyKey } from "../../src/sources/exa";
+import { copyFromText, exaStoredCopy, storedCopyChanged } from "../../src/sources/exa";
 import { callDeps } from "../../src/tools";
 
 const BODY = `Intro line that is long enough to count as a page of copy, repeated. `.repeat(4);
@@ -54,11 +54,18 @@ describe("copyFromText", () => {
     expect(c.headline).toHaveLength(200);
   });
 
-  it("compares copies without case or spacing", () => {
+  it("a change is a different title or main heading; case, punctuation and subheadings don't count", () => {
+    const a = copyFromText("ZeroClick - The Ad Platform for AI", PAGE)!;
+    expect(storedCopyChanged(a, copyFromText("ZeroClick — The ad platform for AI", PAGE.replace("# Plans for teams", "#   Plans  for teams"))!)).toBe(false);
+    expect(storedCopyChanged(a, { ...a, subheadings: ["Something", "else"] })).toBe(false);
+    expect(storedCopyChanged(a, { ...a, headline: "Plans for agents" })).toBe(true);
+    expect(storedCopyChanged(a, { ...a, title: "ZeroClick - Sell to AI Agents" })).toBe(true);
+  });
+
+  it("a copy with no heading is compared by title alone", () => {
     const a = copyFromText("Pricing", PAGE)!;
-    const b = copyFromText("PRICING", PAGE.replace("# Plans for teams", "#   Plans  for teams"))!;
-    expect(storedCopyKey(a)).toBe(storedCopyKey(b));
-    expect(storedCopyKey(a)).not.toBe(storedCopyKey(copyFromText("Pricing", PAGE.replace("Plans for teams", "Plans for agents"))!));
+    expect(storedCopyChanged(a, { ...a, headline: "" })).toBe(false);
+    expect(storedCopyChanged({ ...a, headline: "" }, { ...a, title: "Plans", headline: "" })).toBe(true);
   });
 });
 

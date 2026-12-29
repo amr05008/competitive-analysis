@@ -2,7 +2,7 @@ import { STORED_COPY_MONTHS_BACK, TTL_STORED_COPY, TTL_STORED_COPY_TODAY } from 
 import { utcDay } from "../contract/envelope";
 import type { PageHistoryResult } from "../contract/tools";
 import { cached } from "../shared/cache";
-import { storedCopyKey, type StoredCopy, type StoredCopySource } from "../sources/exa";
+import { storedCopyChanged, type StoredCopy, type StoredCopySource } from "../sources/exa";
 
 export type StoredCopyWindow = NonNullable<PageHistoryResult["stored_copy_windows"]>[number];
 
@@ -80,7 +80,7 @@ export async function storedCopyWindows(
       from: before.asOf,
       to: after.asOf,
       source: "exa",
-      changed: storedCopyKey(before.copy) !== storedCopyKey(after.copy),
+      changed: storedCopyChanged(before.copy, after.copy),
       before: before.copy,
       after: after.copy,
     };
