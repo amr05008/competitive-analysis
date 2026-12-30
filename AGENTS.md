@@ -12,6 +12,8 @@ versions ship together, except 0.2.4, 0.2.5 and 0.2.6: Claude-only releases (two
 `plugin/README.md`, Claude's listing, and one that moves files for Claude's directory), none
 of which changes what the ChatGPT zip carries, so ChatGPT stays on 0.2.3. 0.2.7 changes
 `SKILL.md` (stop when a source refuses a request) and hasn't been uploaded to ChatGPT.
+0.2.8 tells the skill how to report `page_history`'s stored-copy windows (Exa, when the
+archive gives nothing to read) and discloses Exa in the README and listing.
 **0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
 (`chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13`). **0.2.6 is live in
 Claude's plugin directory since 2026-12-21** (`claude.ai/customize/plugins/id/ddfbccf4-9d98-4320-9c83-653cd1d228b9%40anthropic-plugin-directory`),
@@ -123,8 +125,8 @@ The Claude loop uses the same staging build:
   loads the plugin twice. On Aaron's machines a plain teardown prompt goes to his private
   `house-teardown` skill, so name the plugin's skill (`/competitive-analysis:teardown`) and
   check which skill fired.
-- **Evals:** `evals/` holds four cases (Hightouch, ZeroClick, source refused, and server busy, the
-  last two with a mocked server). After the staging build, run `claude plugin eval dist/claude-local --mocks record
+- **Evals:** `evals/` holds five cases (Hightouch, ZeroClick, source refused, server busy and stored copy, the
+  last three with a mocked server). After the staging build, run `claude plugin eval dist/claude-local --mocks record
   --allow-real-servers --allow-tools "mcp__plugin_competitive-analysis_competitive-analysis__*"
   WebFetch WebSearch --no-publish --judge-model sonnet --max-cost-usd 25 --trust-plugin`.
   Runs are isolated from Aaron's plugins and skills and go one at a time (staging's archive

@@ -5,7 +5,7 @@ description: Use when someone wants a competitive analysis or teardown of one co
 
 # Teardown
 
-A teardown of one company, graded by evidence. The ask comes in many forms ("analyze this company", "teardown of X", "should we worry about them"); the answer is always one of the template's four verdicts, defended by the few variables that decide it, with every material claim labeled by where it came from.
+A teardown of one company, graded by evidence. However the ask is phrased, the answer is one of the template's four verdicts, defended by the few variables that decide it, with every material claim labeled by where it came from.
 
 Read `references/report-template.md` first. It is the report contract: header, structure, evidence labels, verdict definitions, framing. It was written for a file-based harness; **Adaptations** below says which of its rows do not apply here.
 
@@ -19,7 +19,7 @@ Read `references/report-template.md` first. It is the report contract: header, s
 4. An evidence table of the strongest claims: claim · label · source link · evidence date.
 5. Coverage gaps: what you looked for and could not reach, with the status or error you got. Keep three things apart: *not found* (the source does not exist, which is evidence), *blocked* (you received an error, which is a gap), and *no connector* (a tool the user has not connected, which is a gap you name by capability, such as "Reddit not searched" or "no headcount history").
 
-**On request:** the full report in the template's eleven sections, same labels, 1,500 to 3,000 words. If the user asks for something to share, publish it as a shareable page when this app offers one (a Site in ChatGPT), otherwise give it in the reply; the briefing stays in the chat.
+**On request:** the full report in the template's eleven sections, same labels, 1,500 to 3,000 words. Only if the user asks for something to share, publish it as a shareable page when this app offers one (a Site in ChatGPT), otherwise give it in the reply; the briefing stays in the chat.
 
 **Strategic-direction mode:** when the subject is one page rather than the company ("what does this new pricing page tell us"), produce the template's page-signal sections only, from the page plus minimal company context. No history reconstruction, job mining or company-data lookup; instead two light checks, about five calls or fetches in all:
 
@@ -35,7 +35,7 @@ Read `references/report-template.md` first. It is the report contract: header, s
 
 ## Tools
 
-Use the tools the user has connected, and name each one you used in the Run row. None is required: a capability no connected tool provides is a *no connector* gap, named by the capability. Where the app loads tools only when you search for them, search for each capability below before calling it missing.
+Use the tools the user has connected, and name each one you used in the Run row. None is required. Where the app loads tools only when you search for them, search for each capability below before calling it missing.
 
 - **This plugin's own tools:** `page_history`, `job_openings`, `hacker_news_mentions` and `sec_filings`. Use them first. Each answers with a `status` and `notes`; follow what a note says to do next, within these limits:
   - A `partial` whose note says to call again with the same input: once, except `page_history` (method 1).
@@ -52,7 +52,7 @@ A method whose tool is unavailable and has no fallback is discharged by recordin
 
 ## Required methods
 
-These produce most of what a teardown is for. Skip them and the report reads authoritative and reaches the wrong verdict.
+Skip these and the report reads authoritative and reaches the wrong verdict.
 
 ### 1. Reconstruct history (Wayback)
 
@@ -61,12 +61,13 @@ Date when the homepage and pricing copy changed, from Wayback Machine captures.
 **With `page_history`:**
 
 1. Call it for the homepage, then for the pricing page: one call at a time, never two at once. When the company is more than two years old, set `from` to its first year, as `YYYY-01`, and `max_changes` to 15. Date the older changes too and date-flag them; don't leave them out, since the run of changes is what shows where the company is heading.
-2. While a call comes back `partial` with a note that says to call again with the same input, call again with exactly that input, for the pricing page as much as the homepage: up to two more times per page, or five when you set `from`. Each re-call reads further and narrows changes still wide (`resolved: false`); don't write the report while a page has re-calls left. Judge a re-call by its note, not by one change: it may narrow others first, and the count of wide changes can rise as it finds new ones. A note that says to wait a few minutes: don't call again. If it says the archive refused a request, or a note shows HTTP 403 whatever it advises, the archive itself said no: make no dated fetches either, report the brackets you have and name the refusal in the coverage gaps. If it says `server_busy`, the plugin's server is full, not the archive: narrow what's still wide with the dated fetches below. A note that says the archive refused a request but asks for a narrower range, and shows neither HTTP 403 nor a rate limit (an HTTP 500 or 502, a timeout), is a failed request, not the archive saying no: split the range once, as below, and if a half fails the same way, report the brackets you have and name the error in the coverage gaps. A note that asks for a narrower range means part of the range wasn't read (after an index limit, the latest months): split the range at its midpoint and call each half, the later half first, as new calls.
+2. While a call comes back `partial` with a note that says to call again with the same input, call again with exactly that input, for the pricing page as much as the homepage: up to two more times per page, or five when you set `from`. Each re-call reads further and narrows changes still wide (`resolved: false`); don't write the report while a page has re-calls left. Judge a re-call by its note, not by one change: it may narrow others first, and the count of wide changes can rise as it finds new ones. A note that says to wait a few minutes: don't call again. If it says the archive refused a request, or a note about the archive shows HTTP 403 whatever it advises, the archive itself said no: make no dated fetches either, report the brackets you have and name the refusal in the coverage gaps. If it says `server_busy`, the plugin's server is full, not the archive: narrow what's still wide with the dated fetches below. A note that says the archive refused a request but asks for a narrower range, and shows neither HTTP 403 nor a rate limit (an HTTP 500 or 502, a timeout), is a failed request, not the archive saying no: split the range once, as below, and if a half fails the same way, report the brackets you have and name the error in the coverage gaps. A note that asks for a narrower range means part of the range wasn't read (after an index limit, the latest months): split the range at its midpoint and call each half, the later half first, as new calls.
 3. A note that more changes weren't shown names them with their dates. Make the call it suggests only when one of those dates matters to a finding.
 4. Date each change by its pair: `before` is the last capture with the old copy, `after` the first with the new; cite both captures' links and dates. A blank `headline` is normal on pages built without a main heading, so lean on titles and subheadings. Read each price with the words around it: a funding, revenue or demo figure is not pricing. A change with the same copy on both sides is to the meta description, whose text isn't returned, not a positioning change.
 5. If the company used another domain before, call `page_history` for that domain's homepage too, with `from` at the company's first year. Signs: the earliest captures are someone else's, the company's own pages or press name an older domain, or the history starts years after the founding.
 6. `first_capture` is the earliest capture of anything at that address, whoever held the domain then. A date before the company existed is someone else's; otherwise its `title` and `headline` say whose page it was, and you open its `link` only when they're missing and no note says the archive refused it. If it isn't the company's, say so, and give the earliest capture with the company's copy as the first-archived date. A change from someone else's copy to the company's is when the company took the domain, not a pivot.
-7. Use the dated fetches below only to narrow a change still wide after the re-calls, for a page whose call errored on anything but an archive refusal, or when the tool isn't available.
+7. `stored_copy_windows`, when present, stands in for captures the archive didn't give; a note says what they are. Each side is the newest copy stored on or before its date, so it can be older. Report a `changed: true` window as "the stored copies differed between the <from> and <to> lookups": the new copy was up by <to>, and the change may be earlier than <from>, so don't date a pivot or headcount comparison by it alone. Label it ESTIMATE, method "stored copies, no capture to open", citing the tool, page address and both dates in place of a link. `changed: false` isn't evidence the page held still. An archive refusal a note reports still goes in the coverage gaps.
+8. Use the dated fetches below only to narrow a change still wide after the re-calls, for a page whose call errored on anything but an archive refusal, or when the tool isn't available.
 
 **Fallback: dated fetches.** Read captures at chosen dates and narrow in on each change; to narrow a bracket `page_history` left wide, start at step 2 with its two captures. Fetch the capture nearest a date:
 
@@ -90,7 +91,7 @@ Fetch archive URLs one at a time, never in parallel, and keep to about ten per t
 
 **Either way:**
 
-- Report each change that alters what the company says it is or sells, such as a new category, product or buyer in the title, headline or subheadings, in date order, each with its two captures. Leave out only rewordings of the same claim, and don't trim the list to fit a table.
+- Report each change that alters what the company says it is or sells, such as a new category, product or buyer in the title, headline or subheadings, in date order, each with its two captures (a stored-copy window as step 7 says). Leave out only rewordings of the same claim, and don't trim the list to fit a table.
 - The evidence date is the cited capture's date: `page_history`'s `date`, or for a fetch the served capture's timestamp from the URL you ended up at or the lookup, never the date you asked for. Announcement dates are when the company said something; capture dates are when the site changed. Report both when they differ, and date a pivot by the site.
 - If a company-data tool gave you a headcount trend, set it against each change you dated: did the team grow, hold or shrink across it? Date the change by the site's bracket, or by the announcement where the bracket is wide. Put the answer among the findings, labeled ESTIMATE, with the caveat that the count lags. "Headcount fell by a third in the quarter after the relaunch" is a finding; the count alone in a table is not.
 
@@ -143,7 +144,7 @@ Every material claim carries a direct link, the date of the evidence, and exactl
 - **COMPANY-CLAIMED**: stated by the company, or by press repeating the company. Funding announcements are COMPANY-CLAIMED unless you saw a filing. A competitor's comparison page is COMPANY-CLAIMED for that competitor.
 - **ESTIMATE**: your own triangulation, with the method shown, or a company-data tool's figure (below).
 
-Quote only text you fetched. Text this plugin's tools return (capture titles and headings, job descriptions, filing figures) was read from the source and comes with its link, so it counts as fetched, dated by its capture, its role `date` (per `date_kind`) or its filing; don't reopen a capture, role or filing to check or extend it, and don't report a failed reopen as a gap. A figure that arrives through a search summary, a snippet or another tool's paraphrase is a lead, not evidence: if you cannot reach the page it came from, it stays out of the report, the verdict's reasoning included. The one exception is a connected company-data tool's headcount and trend: label it ESTIMATE, name the tool as the method ("ESTIMATE, third-party headcount data from <tool>"), cite the tool and the date you pulled it in place of a link, and say the count lags. Its funding figure is a lead to confirm from the company's announcement or press, labeled as those are. Where it disagrees with a primary source, trust the primary source and say which figure you dropped (method 3). Never invent a number; triangulate a range with the method shown. Quotes are one sentence.
+Quote only text you fetched. Text this plugin's tools return (capture titles and headings, job descriptions, filing figures) was read from the source and comes with its link, so it counts as fetched, dated by its capture, its role `date` (per `date_kind`) or its filing; don't reopen a capture, role or filing to check or extend it, and don't report a failed reopen as a gap. A stored-copy window is the exception: it has no link, and is cited as method 1, step 7 says. A figure that arrives through a search summary, a snippet or another tool's paraphrase is a lead, not evidence: if you cannot reach the page it came from, it stays out of the report, the verdict's reasoning included. The one exception is a connected company-data tool's headcount and trend: label it ESTIMATE, name the tool as the method ("ESTIMATE, third-party headcount data from <tool>"), cite the tool and the date you pulled it in place of a link, and say the count lags. Its funding figure is a lead to confirm from the company's announcement or press, labeled as those are. Where it disagrees with a primary source, trust the primary source and say which figure you dropped (method 3). Never invent a number; triangulate a range with the method shown. Quotes are one sentence.
 
 ## Header
 
@@ -161,13 +162,12 @@ Open the first reply with the run table, then the evidence key, one line per lab
 
 `references/report-template.md` is the contract. Where it names things this environment does not have, this list wins:
 
-- No `Page` row and none of the template's publishing steps, output files, filenames or git. The chat reply is the deliverable; a shareable page only when asked.
+- No `Page` row and none of the template's publishing steps, output files, filenames or git.
 - No house config, operator profile, incumbent context or `INTERNAL` label. Every run is a public-internet read and says so. The byline names no author: "Analyst briefing, <run date>", or "Prepared for <org>, <run date>" when the purpose names a recipient org.
 - Paid and enriched sources mean whatever company-data or community tool the user connected, company data only (see Tools and Hard lines).
-- Wayback: `page_history` starts from the index's change points, as the template asks; the dated fetches are the fallback and narrow brackets it left wide. The template's CDX query is not needed.
+- Wayback: method 1 replaces the template's CDX query.
+- The `Run` row and the full report's length band are as given above, not the template's.
 - Strategic-direction mode adds two light checks the template doesn't ask for (first-archived date, related hiring). Their findings go in Signal interpretation; the section list is otherwise unchanged, and it ends with its Assessment instead of a verdict.
-- The `Run` row names this app and the tools used, not a harness and model id.
-- Length band for the full report on request: 1,500 to 3,000 words.
 
 ## Hard lines
 
