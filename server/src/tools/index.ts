@@ -20,6 +20,8 @@ export type ToolDeps = {
   subrequests: Subrequests;
   /** Exa's stored copies, for page_history when the Wayback Machine gave nothing to read. Absent, that fallback is off. */
   storedCopy?: StoredCopySource;
+  /** True where this server doesn't ask the Wayback Machine at all (ARCHIVE = "off"). */
+  archiveOff?: boolean;
 };
 
 /**

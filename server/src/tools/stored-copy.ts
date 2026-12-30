@@ -9,6 +9,9 @@ export type StoredCopyWindow = NonNullable<PageHistoryResult["stored_copy_window
 /** How the note starts when stored copies stand in for captures. The skill and the tests look for it. */
 export const STORED_COPY_USED = "the Wayback Machine gave no readable capture in this range, so stored_copy_windows";
 
+/** How it starts where this server doesn't ask the archive at all. The self-check looks for it. */
+export const ARCHIVE_OFF = "this server doesn't read the Wayback Machine, so stored_copy_windows";
+
 /** Bumped whenever what is cached, or how a copy is read, changes: an old entry can last 30 days. */
 const CACHE_PREFIX = "exa:v2:";
 
@@ -43,7 +46,8 @@ export async function storedCopyWindows(
   range: { from: string; to: string },
   now: number,
   signal?: AbortSignal,
-): Promise<{ windows: StoredCopyWindow[]; notes: string[] } | null> {
+  lead: string = STORED_COPY_USED,
+): Promise<{ windows: StoredCopyWindow[]; notes: string[]; failed: number; asked: number } | null> {
   const dates = storedCopyDates(now, range.from, range.to);
   if (dates.length < 2) return null;
   const today = utcDay(now);
@@ -77,7 +81,7 @@ export async function storedCopyWindows(
     if (failures.length < dates.length) {
       notes.push(`Exa had a readable stored copy of this page at ${readable.length} of the ${dates.length} dates asked about, too few to compare`);
     }
-    return { windows: [], notes };
+    return { windows: [], notes, failed: failures.length, asked: dates.length };
   }
   // Each copy is compared with the nearest earlier one it shares a title or heading with, so a copy
   // that shares neither doesn't hide a change between the copies on either side of it.
@@ -94,13 +98,13 @@ export async function storedCopyWindows(
   }
   if (!windows.length) {
     notes.push("Exa's stored copies of this page share no title or heading to compare");
-    return { windows, notes };
+    return { windows, notes, failed: failures.length, asked: dates.length };
   }
   // Only the dates a window uses: a copy that was read and compared with nothing isn't claimed.
   const used = [...new Set(windows.flatMap((w) => [w.from, w.to]))].sort();
   notes.unshift(
-    `${STORED_COPY_USED} compares the page's title and headings in Exa's stored copies as of ${used.join(", ")}; ` +
+    `${lead} compares the page's title and headings in Exa's stored copies as of ${used.join(", ")}; ` +
       "those are the dates asked about, not capture dates, a stored copy can't be opened by link, and no change between two dates can also mean no new copy was stored",
   );
-  return { windows, notes };
+  return { windows, notes, failed: failures.length, asked: dates.length };
 }

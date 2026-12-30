@@ -4,6 +4,8 @@ interface Env {
   /** The Discord webhook for self-check failures and the weekly summary (`wrangler secret put`). */
   DISCORD_WEBHOOK_URL?: string;
   /** The archive relay's endpoint, in an environment's vars. Unset (dev, tests), archive requests go direct. */
+  /** "off": page_history never asks the Wayback Machine and answers from stored copies alone. */
+  ARCHIVE?: string;
   ARCHIVE_RELAY_URL?: string;
   /** The archive relay's shared token (`wrangler secret put`). */
   ARCHIVE_RELAY_TOKEN?: string;

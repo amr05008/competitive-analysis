@@ -365,7 +365,7 @@ export const TOOLS: readonly ToolContract[] = [
     name: "page_history",
     title: "Page history",
     description:
-      "Finds when a company web page's copy changed, using Wayback Machine captures. Give a page URL, such as a homepage or pricing page, and optionally a month range. Returns the page's earliest capture and each change, bracketed between two dated captures, with the title, headline, subheadings and prices before and after, each with a link.",
+      "Finds when a company web page's copy changed. Give a page URL, such as a homepage or pricing page, and optionally a month range. Returns stored_copy_windows: the page's title and headings as a search index (Exa) had them stored by a few fixed dates in the last seven months, and whether they differ between dates. Where the server reads the Wayback Machine, it also returns the page's earliest capture and each change, bracketed between two dated captures, with the title, headline, subheadings and prices before and after, each with a link.",
     inputSchema: pageHistoryInput,
     outputSchema: pageHistoryOutput,
     annotations: { ...ANNOTATIONS },

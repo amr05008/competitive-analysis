@@ -8,7 +8,7 @@ import { limitReached } from "../shared/subrequests";
 import { copyKey, priceAmounts, type Fingerprint } from "../sources/fingerprint";
 import { CDX_LIMIT, captureLink, earliestCapture, fingerprintAt, listCaptures, type CaptureRow } from "../sources/wayback";
 import type { ToolDeps } from ".";
-import { storedCopyWindows, type StoredCopyWindow } from "./stored-copy";
+import { ARCHIVE_OFF, storedCopyWindows, type StoredCopyWindow } from "./stored-copy";
 
 type Change = NonNullable<PageHistoryResult["changes"]>[number];
 type Snapshot = Change["before"];
@@ -304,6 +304,50 @@ function sizeOf(before: Fingerprint, after: Fingerprint): [number, number] {
 /** Visible copy only: what the snapshots show, without the meta description. */
 const shownKey = (fp: Fingerprint) => copyKey({ ...fp, description: "" });
 
+const STORED_COPY_CUT = "the stored-copy lookup (Exa) was cut at the call's time limit";
+
+/**
+ * page_history where this server makes no archive request (ARCHIVE = "off"): Exa's stored copies at the
+ * fixed dates, and nothing else. `ok` when there are windows and every date answered, `partial` when a
+ * date failed, and an error when no date could be asked or every one failed. Fewer than two readable
+ * copies is an answer, not a failure: the note says so and the caller reads captures itself.
+ */
+async function storedOnly(
+  deps: ToolDeps,
+  url: string,
+  range: { from: string; to: string },
+  budget: Budget,
+): Promise<PageHistoryResult> {
+  const source = deps.storedCopy;
+  if (!source) {
+    return errorResult("source_unavailable", "this server doesn't read the Wayback Machine and has no stored-copy source set up", [], deps.now());
+  }
+  const signal = budget.signal();
+  const stored = await budget.race(
+    () => storedCopyWindows(source, deps.cache, url, range, deps.now(), signal, ARCHIVE_OFF),
+    () => ({ windows: [], notes: [STORED_COPY_CUT], failed: 1, asked: 1 }),
+  );
+  const older = "for older changes, or a capture to cite, read Wayback Machine captures directly";
+  const base = { retrieved_at: utcDay(deps.now()), url, range: { from: range.from, to: range.to }, first_capture: null, changes: [], fetches_used: 0 };
+  if (!stored) {
+    return {
+      status: "ok",
+      notes: [`${ARCHIVE_OFF} is all it gives, and the range asked about holds fewer than two of the dates it asks about (today and the first of the months three, five and seven back), so nothing was looked up; ${older}`],
+      ...base,
+    };
+  }
+  if (!stored.windows.length && stored.failed > 0 && stored.failed >= stored.asked) {
+    return { ...errorResult("source_unavailable", stored.notes.join("; "), [], deps.now()), notes: stored.notes };
+  }
+  const notes = stored.windows.length ? [...stored.notes, older] : [`${ARCHIVE_OFF} is all it gives`, ...stored.notes, older];
+  return {
+    status: stored.failed > 0 ? "partial" : "ok",
+    notes,
+    ...base,
+    ...(stored.windows.length ? { stored_copy_windows: stored.windows } : {}),
+  };
+}
+
 export async function pageHistory(
   input: PageHistoryInput,
   deps: ToolDeps,
@@ -329,6 +373,8 @@ export async function pageHistory(
     reserve: 1,
     hardMs: opts.hardDeadlineMs,
   });
+  // Where the server doesn't ask the archive, the stored copies are the whole answer.
+  if (deps.archiveOff) return storedOnly(deps, page.url, range, budget);
   let requests = 0;
   // Every archive request asks the gate to start it by the deadline. The Limits object can't take a
   // signal, so at the hard deadline the call stops waiting for a request still running.
@@ -378,7 +424,7 @@ export async function pageHistory(
     const signal = budget.signal();
     return budget.race(
       () => storedCopyWindows(source, deps.cache, page.url, range, deps.now(), signal),
-      () => ({ windows: [], notes: ["the stored-copy lookup (Exa) was cut at the call's time limit"] }),
+      () => ({ windows: [], notes: [STORED_COPY_CUT], failed: 0, asked: 0 }),
     );
   };
 

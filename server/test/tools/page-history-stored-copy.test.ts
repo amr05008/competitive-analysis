@@ -6,7 +6,7 @@ import { REFUSED_STATUS, type ArchiveFetch } from "../../src/shared/http";
 import { Subrequests } from "../../src/shared/subrequests";
 import type { StoredCopy, StoredCopyOutcome, StoredCopySource } from "../../src/sources/exa";
 import { pageHistory } from "../../src/tools/page-history";
-import { STORED_COPY_USED } from "../../src/tools/stored-copy";
+import { ARCHIVE_OFF, STORED_COPY_USED } from "../../src/tools/stored-copy";
 import { fakeArchive } from "../helpers/fake-archive";
 
 const NOW = Date.UTC(2026, 11, 29, 12); // 2026-12-29
@@ -199,5 +199,90 @@ describe("page_history's stored-copy fallback", () => {
     const all = Object.fromEntries(["2026-05-01", "2026-07-01", "2026-09-01", "2026-12-29"].map((d) => [d, { ok: false, detail: "status 403 SNAPSHOT_NOT_ON_PLAN" } as const]));
     const r = await call(RECENT, fakeArchive({ rows: [EARLIEST], pages: {} }), fakeSource(all));
     expect(r.notes.join(" ")).not.toContain("HTTP 403");
+  });
+});
+
+describe("page_history with the archive switched off", () => {
+  const noArchive: ArchiveFetch = async () => {
+    throw new Error("page_history must not ask the archive when it is off");
+  };
+  async function off(input: PageHistoryInput, storedCopy?: StoredCopySource): Promise<PageHistoryResult> {
+    const result = await pageHistory(input, {
+      fetch: async () => {
+        throw new Error("page_history must not use fetch");
+      },
+      archive: noArchive,
+      archiveOff: true,
+      cache: await caches.open(`page-history-off-${crypto.randomUUID()}`),
+      now: () => NOW,
+      subrequests: new Subrequests(45),
+      storedCopy,
+    });
+    expect(schema.safeParse(result).error).toBeUndefined();
+    return result;
+  }
+  const failing = (dates: string[]) => Object.fromEntries(dates.map((d) => [d, { ok: false, detail: "status 401" } as const]));
+  const ALL = ["2026-05-01", "2026-07-01", "2026-09-01", "2026-12-29"];
+
+  it("answers from stored copies alone, ok, with no archive request", async () => {
+    const source = fakeSource();
+    const r = await off(RECENT, source);
+    expect(r.status).toBe("ok");
+    expect(source.asked.sort()).toEqual(ALL);
+    expect(r.stored_copy_windows).toHaveLength(1);
+    expect(r.changes).toEqual([]);
+    expect(r.first_capture).toBeNull();
+    expect(r.fetches_used).toBe(0);
+    expect(r.notes[0].startsWith(ARCHIVE_OFF)).toBe(true);
+    expect(r.notes.some((n) => n.startsWith(STORED_COPY_USED) || n.startsWith("archive refused"))).toBe(false);
+    expect(selfCheck.pass(r)).toBeNull();
+  });
+
+  it("is an error without a stored-copy source, never an empty answer", async () => {
+    const r = await off(RECENT);
+    expect(r.status).toBe("error");
+    expect(r.error?.reason).toBe("source_unavailable");
+    expect(selfCheck.pass(r)).toContain("source_unavailable");
+  });
+
+  it("is an error when every date failed, and the self-check says why", async () => {
+    const r = await off(RECENT, fakeSource(failing(ALL)));
+    expect(r.status).toBe("error");
+    expect(r.error?.detail).toContain("status 401");
+    expect(selfCheck.pass(r)).toContain("status 401");
+  });
+
+  it("is partial when a date failed but the rest compare", async () => {
+    const r = await off(RECENT, fakeSource({ ...TWO, ...failing(["2026-05-01"]) }));
+    expect(r.status).toBe("partial");
+    expect(r.stored_copy_windows).toHaveLength(1);
+    expect(r.notes.some((n) => n.includes("failed for 1 of 4 dates"))).toBe(true);
+  });
+
+  it("too few copies to compare is an answer that sends the caller to the archive, and fails the self-check", async () => {
+    const r = await off(RECENT, fakeSource({ "2026-12-29": { ok: true, copy: copy("Only one") } }));
+    expect(r.status).toBe("ok");
+    expect(r.stored_copy_windows).toBeUndefined();
+    expect(r.notes[0].startsWith(ARCHIVE_OFF)).toBe(true);
+    expect(r.notes.some((n) => n.includes("too few to compare"))).toBe(true);
+    expect(r.notes.at(-1)).toContain("read Wayback Machine captures directly");
+    expect(selfCheck.pass(r)).toBe("no stored-copy windows");
+  });
+
+  it("asks nothing when the range holds fewer than two of its dates", async () => {
+    const source = fakeSource();
+    const r = await off({ url: PAGE, from: "2024-01", to: "2024-06" }, source);
+    expect(source.asked).toEqual([]);
+    expect(r.status).toBe("ok");
+    expect(r.stored_copy_windows).toBeUndefined();
+    expect(r.notes[0]).toContain("nothing was looked up");
+    expect(selfCheck.pass(r)).toBe("no stored-copy windows");
+  });
+
+  it("still refuses a bad address before asking anything", async () => {
+    const source = fakeSource();
+    const r = await off({ url: "not a url" }, source);
+    expect(r.error?.reason).toBe("bad_input");
+    expect(source.asked).toEqual([]);
   });
 });
