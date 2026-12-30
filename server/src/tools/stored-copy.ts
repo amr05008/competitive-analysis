@@ -60,6 +60,8 @@ export async function storedCopyWindows(
   const answers = await Promise.all(
     dates.map((asOf) => {
       let cut = false;
+      // What the source answered, kept before the cache write so a slow write can't lose it.
+      let got: { copy: StoredCopy | null } | undefined;
       const read = async () => {
         const { value } = await cached<{ copy: StoredCopy | null }>(
           cache,
@@ -72,13 +74,15 @@ export async function storedCopyWindows(
               if (!cut) failures.push(r.detail);
               return null;
             }
-            return { copy: r.copy };
+            got = { copy: r.copy };
+            return got;
           },
         );
-        return { asOf, copy: cut ? null : (value?.copy ?? null) };
+        return { asOf, copy: value?.copy ?? null };
       };
       if (!bound) return read();
       return bound(read, () => {
+        if (got) return { asOf, copy: got.copy };
         cut = true;
         failures.push(STORED_COPY_CUT);
         return { asOf, copy: null };

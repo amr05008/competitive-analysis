@@ -324,4 +324,27 @@ describe("page_history with the archive switched off", () => {
     expect(last).toContain("treat this tool as not available");
     expect(r.notes.join(" ")).not.toMatch(/archive refused|wait a few minutes|call again with the same input|HTTP 4/);
   });
+
+  it("a copy the source already returned survives a cache write that stalls past the deadline", async () => {
+    const real = await caches.open(`page-history-off-stall-${crypto.randomUUID()}`);
+    const stalled = { match: (k: Request | string) => real.match(k), put: () => new Promise<void>(() => {}), delete: (k: Request | string) => real.delete(k) } as unknown as Cache;
+    const result = await pageHistory(
+      { url: PAGE, from: "2026-09" },
+      {
+        fetch: async () => {
+          throw new Error("page_history must not use fetch");
+        },
+        archive: noArchive,
+        archiveOff: true,
+        cache: stalled,
+        now: () => NOW,
+        subrequests: new Subrequests(45),
+        storedCopy: fakeSource({ "2026-09-01": { ok: true, copy: copy("Plans for teams") }, "2026-12-29": { ok: true, copy: copy("Plans for agents") } }),
+      },
+      { hardDeadlineMs: 200 },
+    );
+    expect(result.status).toBe("ok");
+    expect(result.stored_copy_windows).toHaveLength(1);
+    expect(selfCheck.pass(result)).toBeNull();
+  });
 });

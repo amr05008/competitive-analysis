@@ -41,16 +41,22 @@ const CALLS: Call[] = [
 const CALL_TIMEOUT_MS = 120_000;
 const TARGET_SECONDS = 30;
 
-function args(argv: string[]): { url: string; out: string | null } {
+function args(argv: string[]): { url: string; out: string | null; archive: "on" | "off" | null } {
   let url: string | null = null;
   let out: string | null = null;
+  let archive: "on" | "off" | null = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--url") url = argv[++i] ?? null;
     else if (argv[i] === "--out") out = argv[++i] ?? null;
+    else if (argv[i] === "--archive") {
+      const v = argv[++i];
+      if (v !== "on" && v !== "off") throw new Error("--archive takes on or off");
+      archive = v;
+    }
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
-  if (!url) throw new Error("usage: npm run live -- --url <mcp url> [--out <file>]");
-  return { url, out: out === null ? null : outPath(out) };
+  if (!url) throw new Error("usage: npm run live -- --url <mcp url> [--out <file>] [--archive on|off]");
+  return { url, out: out === null ? null : outPath(out), archive };
 }
 
 /** The real path, or the path as given when it doesn't exist yet. */
@@ -181,7 +187,7 @@ type Outcome = {
 };
 
 async function main(): Promise<void> {
-  const { url, out } = args(process.argv.slice(2));
+  const { url, out, archive } = args(process.argv.slice(2));
   const client = new Client({ name: "competitive-analysis-live-check", version: "0.2.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(url)));
 
@@ -243,11 +249,14 @@ async function main(): Promise<void> {
 
   const slow = outcomes.filter((o) => o.seconds >= TARGET_SECONDS);
   // Where the server doesn't read the archive, a known page with no windows means the stored-copy path is broken.
-  const noWindows = (o: Outcome) =>
-    o.tool === "page_history" &&
-    o.structured?.url === "https://hightouch.com/" &&
-    (o.structured?.notes ?? []).some((n: string) => n.startsWith("this server doesn't read the Wayback Machine")) &&
-    !(o.structured?.stored_copy_windows ?? []).length;
+  // With --archive, the mode itself is checked: a deployment in the wrong mode fails.
+  const saysOff = (o: Outcome) => (o.structured?.notes ?? []).some((n: string) => n.startsWith("this server doesn't read the Wayback Machine"));
+  const noWindows = (o: Outcome) => {
+    if (o.tool !== "page_history" || o.structured?.url !== "https://hightouch.com/") return false;
+    const off = saysOff(o);
+    if (archive !== null && off !== (archive === "off")) return true;
+    return off && !(o.structured?.stored_copy_windows ?? []).length;
+  };
   const failed = outcomes.filter((o) => !["ok", "partial"].includes(o.status) || o.schema_ok === false || noWindows(o));
   console.log("\n== Summary");
   for (const o of outcomes) {

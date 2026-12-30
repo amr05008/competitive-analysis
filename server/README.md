@@ -31,7 +31,7 @@ npm run live -- --url http://localhost:8787/mcp --out ../plans/live-YYYY-MM-DD-l
                     # live checks against real Hightouch and ZeroClick data
 npm run deploy:staging
                     # https://competitive-analysis-staging.aaronmichaelroy.com/mcp
-npm run live -- --url https://competitive-analysis-staging.aaronmichaelroy.com/mcp \
+npm run live -- --archive off --url https://competitive-analysis-staging.aaronmichaelroy.com/mcp \
   --out ../plans/live-YYYY-MM-DD-staging.json
                     # the same checks, from Cloudflare's network
 npm run deploy:production
