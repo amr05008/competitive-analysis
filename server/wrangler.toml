@@ -42,6 +42,9 @@ routes = [{ pattern = "competitive-analysis-staging.aaronmichaelroy.com", custom
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
+# page_history asks Exa only and makes no Wayback Machine request. Remove the line to turn the
+# archive path back on.
+ARCHIVE = "off"
 DAILY_TOOL_CALL_CAP = "200"
 # The account is on Workers Paid (2026-10-25), which allows 10,000 per request.
 SUBREQUEST_LIMIT = "900"
@@ -61,6 +64,9 @@ routes = [{ pattern = "competitive-analysis.aaronmichaelroy.com", custom_domain 
 
 [env.production.vars]
 ENVIRONMENT = "production"
+# page_history asks Exa only and makes no Wayback Machine request. Remove the line to turn the
+# archive path back on.
+ARCHIVE = "off"
 DAILY_TOOL_CALL_CAP = "1000"
 SUBREQUEST_LIMIT = "900"
 ARCHIVE_RELAY_URL = "https://competitive-analysis-relay.vercel.app/api/archive"

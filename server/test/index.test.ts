@@ -271,6 +271,12 @@ describe("runTool", () => {
     expect(new Set(seen.map((d) => d.subrequests)).size).toBe(3);
   });
 
+  it("makeDeps turns the archive off only for ARCHIVE = off", () => {
+    expect(makeDeps({ ...env, ARCHIVE: "off" } as unknown as Env).archiveOff).toBe(true);
+    expect(makeDeps({ ...env } as unknown as Env).archiveOff).toBe(false);
+    expect(makeDeps({ ...env, ARCHIVE: "on" } as unknown as Env).archiveOff).toBe(false);
+  });
+
   it("makeDeps counts fetches and cache calls, and past the limit refuses without a request", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ok"));
     const deps = makeDeps({ ...env, SUBREQUEST_LIMIT: "2" } as unknown as Env);

@@ -31,6 +31,7 @@ export function makeDeps(env: Env, keepAlive: (work: Promise<unknown>) => void =
           return { ok: false, reason: "server_busy", url, detail: "the archive gate is unavailable" };
         }
       },
+      archiveOff: env.ARCHIVE === "off",
       cache: caches.default,
       now: () => Date.now(),
       // Only with the server's own Exa key. The day's cap lives in the Limits object, and an

@@ -31,7 +31,7 @@ npm run live -- --url http://localhost:8787/mcp --out ../plans/live-YYYY-MM-DD-l
                     # live checks against real Hightouch and ZeroClick data
 npm run deploy:staging
                     # https://competitive-analysis-staging.aaronmichaelroy.com/mcp
-npm run live -- --url https://competitive-analysis-staging.aaronmichaelroy.com/mcp \
+npm run live -- --archive off --url https://competitive-analysis-staging.aaronmichaelroy.com/mcp \
   --out ../plans/live-YYYY-MM-DD-staging.json
                     # the same checks, from Cloudflare's network
 npm run deploy:production
@@ -103,6 +103,14 @@ instead.
   other cron does nothing. The `page_history` check fails when the archive refuses a request, no
   capture was read, or none that was read had readable copy, even if the index answered; it can't see a refusal on a day when every
   sampled capture is already cached. A test fails if `[env.production.triggers]` and `SCHEDULE` differ.
+- `ARCHIVE = "off"` in `wrangler.toml` (set for staging and production since 2026-12-29) makes
+  `page_history` skip the Wayback Machine entirely: no index query, no capture read, no relay.
+  It answers from Exa's stored copies alone, described next, as `ok` with `stored_copy_windows`,
+  `first_capture: null` and empty `changes`; `partial` when any date failed, with or without
+  windows; `source_unavailable` when every date failed or `EXA_API_KEY` isn't set. Fewer than two
+  readable copies with no failed date is `ok` with a note that sends the caller to the archive
+  itself. Each date is cut at the call's hard deadline on its own and counted as failed. The self-check then passes on one or more
+  windows. Remove the line to bring the archive path back; nothing else changes.
 - `page_history` has a fallback for when the Wayback Machine refuses, or has no capture it can
   read, and the range reaches the last 7 months. With `EXA_API_KEY` set it asks Exa's `/contents`
   for the page as of four dates (the first of the months 7, 5 and 3 back, and today) and returns

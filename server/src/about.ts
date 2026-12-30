@@ -7,7 +7,7 @@ const PAGE = `<!doctype html>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}</style>
 </head>
 <body>
-<p><strong>Competitive Analysis server.</strong> This server gives the Competitive Analysis plugin its tools: page history from the Wayback Machine, public job boards, Hacker News discussion, and SEC filings. It's read-only, needs no sign-in, and keeps no personal data. More at <a href="https://aaronroy.com/competitive-analysis/">https://aaronroy.com/competitive-analysis/</a>.</p>
+<p><strong>Competitive Analysis server.</strong> This server gives the Competitive Analysis plugin its tools: page history from a search index's stored copies, public job boards, Hacker News discussion, and SEC filings. It's read-only, needs no sign-in, and keeps no personal data. More at <a href="https://aaronroy.com/competitive-analysis/">https://aaronroy.com/competitive-analysis/</a>.</p>
 </body>
 </html>
 `;

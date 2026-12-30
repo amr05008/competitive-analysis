@@ -4,6 +4,7 @@ import { postDiscord } from "./discord";
 import type { runTool } from "./mcp";
 import { limitsStub } from "./shared/limits";
 import { ARCHIVE_REFUSED, NONE_CHECKED, NONE_READABLE } from "./tools/page-history";
+import { ARCHIVE_OFF } from "./tools/stored-copy";
 import type { StoredCopyRefusal, UsageRow } from "./shared/usage-store";
 
 const DAY_MS = 86_400_000;
@@ -40,6 +41,10 @@ export const SELF_CHECKS: SelfCheck[] = [
       const note = (r.notes ?? []).find((n) => n.startsWith(ARCHIVE_REFUSED) || n === NONE_CHECKED || n === NONE_READABLE);
       if (note) return note;
       if (r.status === "error") return errorDetail(r);
+      // Where the server doesn't ask the archive, the stored copies are the answer to check.
+      if ((r.notes ?? []).some((n) => n.startsWith(ARCHIVE_OFF))) {
+        return (r.stored_copy_windows ?? []).length > 0 ? null : "no stored-copy windows";
+      }
       if (!((r.captures_in_range ?? 0) > 0)) return "no captures in range";
       if (!r.first_capture) return "no first capture";
       return null;

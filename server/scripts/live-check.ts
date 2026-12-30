@@ -41,16 +41,22 @@ const CALLS: Call[] = [
 const CALL_TIMEOUT_MS = 120_000;
 const TARGET_SECONDS = 30;
 
-function args(argv: string[]): { url: string; out: string | null } {
+function args(argv: string[]): { url: string; out: string | null; archive: "on" | "off" | null } {
   let url: string | null = null;
   let out: string | null = null;
+  let archive: "on" | "off" | null = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--url") url = argv[++i] ?? null;
     else if (argv[i] === "--out") out = argv[++i] ?? null;
+    else if (argv[i] === "--archive") {
+      const v = argv[++i];
+      if (v !== "on" && v !== "off") throw new Error("--archive takes on or off");
+      archive = v;
+    }
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
-  if (!url) throw new Error("usage: npm run live -- --url <mcp url> [--out <file>]");
-  return { url, out: out === null ? null : outPath(out) };
+  if (!url) throw new Error("usage: npm run live -- --url <mcp url> [--out <file>] [--archive on|off]");
+  return { url, out: out === null ? null : outPath(out), archive };
 }
 
 /** The real path, or the path as given when it doesn't exist yet. */
@@ -90,6 +96,9 @@ function pageHistoryFacts(r: Any): string[] {
   const lines = [
     `range ${r.range?.from} to ${r.range?.to}; first capture ${r.first_capture?.date ?? "unknown"}; ${r.captures_in_range ?? 0} captures in range`,
   ];
+  const windows = r.stored_copy_windows ?? [];
+  if (windows.length || r.first_capture === null) lines.push(`${windows.length} stored-copy windows`);
+  for (const w of windows) lines.push(`${w.from} → ${w.to} ${w.changed ? "changed" : "same"}: "${clip(w.before.title, 60)}" → "${clip(w.after.title, 60)}"`);
   for (const c of r.changes ?? []) {
     const prices = (s: Any) => (s.prices.length ? `${s.prices.length} prices` : "no prices");
     lines.push(
@@ -178,7 +187,7 @@ type Outcome = {
 };
 
 async function main(): Promise<void> {
-  const { url, out } = args(process.argv.slice(2));
+  const { url, out, archive } = args(process.argv.slice(2));
   const client = new Client({ name: "competitive-analysis-live-check", version: "0.2.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(url)));
 
@@ -233,12 +242,23 @@ async function main(): Promise<void> {
 
   for (const [k, call] of CALLS.entries()) {
     const first = await run(call, `${k + 1}`);
-    if (call.tool === "page_history" && first.status === "partial") await run(call, `${k + 1} (again)`);
+    const asksAgain = (first.structured?.notes ?? []).some((n: string) => n.includes("call again with the same input"));
+    if (call.tool === "page_history" && first.status === "partial" && asksAgain) await run(call, `${k + 1} (again)`);
   }
   await client.close();
 
   const slow = outcomes.filter((o) => o.seconds >= TARGET_SECONDS);
-  const failed = outcomes.filter((o) => !["ok", "partial"].includes(o.status) || o.schema_ok === false);
+  // Where the server doesn't read the archive, a known page with no windows means the stored-copy path is broken.
+  // With --archive, the mode itself is checked: a deployment in the wrong mode fails.
+  const saysOff = (o: Outcome) => (o.structured?.notes ?? []).some((n: string) => n.startsWith("this server doesn't read the Wayback Machine"));
+  const noWindows = (o: Outcome) => {
+    if (o.tool !== "page_history") return false;
+    const off = saysOff(o);
+    // Every page_history answer must be in the expected mode; the window minimum is the homepage's alone.
+    if (archive !== null && off !== (archive === "off")) return true;
+    return off && o.input.url === "https://hightouch.com/" && !(o.structured?.stored_copy_windows ?? []).length;
+  };
+  const failed = outcomes.filter((o) => !["ok", "partial"].includes(o.status) || o.schema_ok === false || noWindows(o));
   console.log("\n== Summary");
   for (const o of outcomes) {
     console.log(
