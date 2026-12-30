@@ -252,10 +252,11 @@ async function main(): Promise<void> {
   // With --archive, the mode itself is checked: a deployment in the wrong mode fails.
   const saysOff = (o: Outcome) => (o.structured?.notes ?? []).some((n: string) => n.startsWith("this server doesn't read the Wayback Machine"));
   const noWindows = (o: Outcome) => {
-    if (o.tool !== "page_history" || o.structured?.url !== "https://hightouch.com/") return false;
+    if (o.tool !== "page_history") return false;
     const off = saysOff(o);
+    // Every page_history answer must be in the expected mode; the window minimum is the homepage's alone.
     if (archive !== null && off !== (archive === "off")) return true;
-    return off && !(o.structured?.stored_copy_windows ?? []).length;
+    return off && o.input.url === "https://hightouch.com/" && !(o.structured?.stored_copy_windows ?? []).length;
   };
   const failed = outcomes.filter((o) => !["ok", "partial"].includes(o.status) || o.schema_ok === false || noWindows(o));
   console.log("\n== Summary");
