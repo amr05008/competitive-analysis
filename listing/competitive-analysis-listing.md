@@ -1,5 +1,5 @@
 ---
-version: 0.2.8
+version: 0.2.9
 name: Competitive Analysis
 subtitle: Research companies and URLs
 category: Business & Operations
@@ -19,8 +19,8 @@ The Competitive Analysis plugin helps founders, product people and business anal
 
 How it works:
 - You name a company and/or a landing page
-- The report dates changes in positioning and pricing from Wayback Machine captures, reads the company's own job listings for what it's actually building, reconciles sources that disagree, and treats silence as evidence.
-- The plugin's own server does the fetching a browser struggles with: it finds the captures where a page's copy changed, reads the company's public job board, counts Hacker News discussion by year, and pulls Form D fundraising notices from SEC EDGAR. It reads public sources and keeps no personal data; when its search of the Wayback Machine's history finds no readable capture in the range asked about, it asks Exa, a search API, for the page's recent titles and headings. If it's busy, the teardown carries on with ChatGPT's own browsing.
+- The report dates changes in positioning and pricing from stored and archived copies of the company's pages, reads the company's own job listings for what it's actually building, reconciles sources that disagree, and treats silence as evidence.
+- The plugin's own server does the fetching a browser struggles with: it compares a page's recent stored copies, reads the company's public job board, counts Hacker News discussion by year, and pulls Form D fundraising notices from SEC EDGAR. It reads public sources and keeps no personal data; for page history it asks Exa, a search API, for the page's recent titles and headings. If it's busy, the teardown carries on with ChatGPT's own browsing.
 - You get a teardown where every claim carries a source, a date, and a VERIFIED / COMPANY-CLAIMED / ESTIMATE label
 
 This plugin researches companies, not people. To get the most from this plugin, you should have the Clay plugin enabled, but it will also be valuable without that turned on. 
@@ -28,6 +28,10 @@ This plugin researches companies, not people. To get the most from this plugin, 
 ## Release notes
 
 Newest first. Every upload needs a new version above and a matching heading here. The newest one goes out with that version.
+
+### 0.2.9
+
+The plugin's server no longer reads the Wayback Machine. The page history tool now answers from Exa, a search API: the page's title and headings as stored by up to four dates in the last seven months, reported as stored copies that differ between two dates and labeled ESTIMATE. The relay the server used for archive requests is out of use, and the README no longer describes it. Where the app's own fetch tool can read archived captures, the skill still uses them for older history and says so when it can't.
 
 ### 0.2.8
 
