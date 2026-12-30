@@ -15,6 +15,9 @@ export const ARCHIVE_OFF = "this server doesn't read the Wayback Machine, so sto
 /** Bumped whenever what is cached, or how a copy is read, changes: an old entry can last 30 days. */
 const CACHE_PREFIX = "exa:v2:";
 
+/** What a date cut at the call's hard deadline is counted as. */
+export const STORED_COPY_CUT = "cut at the call's time limit";
+
 const monthIndexOf = (day: string): number => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
 const firstOfMonth = (index: number): string =>
   `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}-01`;
@@ -37,7 +40,8 @@ export function storedCopyDates(now: number, from: string, to: string): string[]
  * The page's stored copies at the dates in range, compared between neighbours. Null when fewer than two
  * dates fall in the range, so nothing was asked. Each date is one request unless cached; a failed one is
  * noted and never retried, and only an answer (a copy, or none stored) is cached. `signal` is the call's
- * deadline: once it aborts, nothing more is sent.
+ * deadline: once it aborts, nothing more is sent. With `bound`, each date (its cache read, admission and
+ * request) is cut at the deadline on its own and counted as failed, so the dates that answered still compare.
  */
 export async function storedCopyWindows(
   source: StoredCopySource,
@@ -47,27 +51,38 @@ export async function storedCopyWindows(
   now: number,
   signal?: AbortSignal,
   lead: string = STORED_COPY_USED,
+  bound?: <T>(work: () => Promise<T>, cut: () => T) => Promise<T>,
 ): Promise<{ windows: StoredCopyWindow[]; notes: string[]; failed: number; asked: number } | null> {
   const dates = storedCopyDates(now, range.from, range.to);
   if (dates.length < 2) return null;
   const today = utcDay(now);
   const failures: string[] = [];
   const answers = await Promise.all(
-    dates.map(async (asOf) => {
-      const { value } = await cached<{ copy: StoredCopy | null }>(
-        cache,
-        `${CACHE_PREFIX}${asOf}:${url}`,
-        asOf === today ? TTL_STORED_COPY_TODAY : TTL_STORED_COPY,
-        async () => {
-          const r = await source.read(url, asOf, signal);
-          if (!r.ok) {
-            failures.push(r.detail);
-            return null;
-          }
-          return { copy: r.copy };
-        },
-      );
-      return { asOf, copy: value?.copy ?? null };
+    dates.map((asOf) => {
+      let cut = false;
+      const read = async () => {
+        const { value } = await cached<{ copy: StoredCopy | null }>(
+          cache,
+          `${CACHE_PREFIX}${asOf}:${url}`,
+          asOf === today ? TTL_STORED_COPY_TODAY : TTL_STORED_COPY,
+          async () => {
+            const r = await source.read(url, asOf, signal);
+            if (!r.ok) {
+              // A date already cut is counted once, as cut.
+              if (!cut) failures.push(r.detail);
+              return null;
+            }
+            return { copy: r.copy };
+          },
+        );
+        return { asOf, copy: cut ? null : (value?.copy ?? null) };
+      };
+      if (!bound) return read();
+      return bound(read, () => {
+        cut = true;
+        failures.push(STORED_COPY_CUT);
+        return { asOf, copy: null };
+      });
     }),
   );
 

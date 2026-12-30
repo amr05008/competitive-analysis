@@ -90,6 +90,9 @@ function pageHistoryFacts(r: Any): string[] {
   const lines = [
     `range ${r.range?.from} to ${r.range?.to}; first capture ${r.first_capture?.date ?? "unknown"}; ${r.captures_in_range ?? 0} captures in range`,
   ];
+  const windows = r.stored_copy_windows ?? [];
+  if (windows.length || r.first_capture === null) lines.push(`${windows.length} stored-copy windows`);
+  for (const w of windows) lines.push(`${w.from} → ${w.to} ${w.changed ? "changed" : "same"}: "${clip(w.before.title, 60)}" → "${clip(w.after.title, 60)}"`);
   for (const c of r.changes ?? []) {
     const prices = (s: Any) => (s.prices.length ? `${s.prices.length} prices` : "no prices");
     lines.push(
@@ -233,12 +236,19 @@ async function main(): Promise<void> {
 
   for (const [k, call] of CALLS.entries()) {
     const first = await run(call, `${k + 1}`);
-    if (call.tool === "page_history" && first.status === "partial") await run(call, `${k + 1} (again)`);
+    const asksAgain = (first.structured?.notes ?? []).some((n: string) => n.includes("call again with the same input"));
+    if (call.tool === "page_history" && first.status === "partial" && asksAgain) await run(call, `${k + 1} (again)`);
   }
   await client.close();
 
   const slow = outcomes.filter((o) => o.seconds >= TARGET_SECONDS);
-  const failed = outcomes.filter((o) => !["ok", "partial"].includes(o.status) || o.schema_ok === false);
+  // Where the server doesn't read the archive, a known page with no windows means the stored-copy path is broken.
+  const noWindows = (o: Outcome) =>
+    o.tool === "page_history" &&
+    o.structured?.url === "https://hightouch.com/" &&
+    (o.structured?.notes ?? []).some((n: string) => n.startsWith("this server doesn't read the Wayback Machine")) &&
+    !(o.structured?.stored_copy_windows ?? []).length;
+  const failed = outcomes.filter((o) => !["ok", "partial"].includes(o.status) || o.schema_ok === false || noWindows(o));
   console.log("\n== Summary");
   for (const o of outcomes) {
     console.log(

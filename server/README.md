@@ -106,9 +106,10 @@ instead.
 - `ARCHIVE = "off"` in `wrangler.toml` (set for staging and production since 2026-12-29) makes
   `page_history` skip the Wayback Machine entirely: no index query, no capture read, no relay.
   It answers from Exa's stored copies alone, described next, as `ok` with `stored_copy_windows`,
-  `first_capture: null` and empty `changes`; `partial` when a date failed; `source_unavailable`
-  when every date failed or `EXA_API_KEY` isn't set. Fewer than two readable copies is `ok` with
-  a note that sends the caller to the archive itself. The self-check then passes on one or more
+  `first_capture: null` and empty `changes`; `partial` when any date failed, with or without
+  windows; `source_unavailable` when every date failed or `EXA_API_KEY` isn't set. Fewer than two
+  readable copies with no failed date is `ok` with a note that sends the caller to the archive
+  itself. Each date is cut at the call's hard deadline on its own and counted as failed. The self-check then passes on one or more
   windows. Remove the line to bring the archive path back; nothing else changes.
 - `page_history` has a fallback for when the Wayback Machine refuses, or has no capture it can
   read, and the range reaches the last 7 months. With `EXA_API_KEY` set it asks Exa's `/contents`

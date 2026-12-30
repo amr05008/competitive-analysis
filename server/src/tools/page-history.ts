@@ -8,7 +8,7 @@ import { limitReached } from "../shared/subrequests";
 import { copyKey, priceAmounts, type Fingerprint } from "../sources/fingerprint";
 import { CDX_LIMIT, captureLink, earliestCapture, fingerprintAt, listCaptures, type CaptureRow } from "../sources/wayback";
 import type { ToolDeps } from ".";
-import { ARCHIVE_OFF, storedCopyWindows, type StoredCopyWindow } from "./stored-copy";
+import { ARCHIVE_OFF, STORED_COPY_CUT, storedCopyWindows, type StoredCopyWindow } from "./stored-copy";
 
 type Change = NonNullable<PageHistoryResult["changes"]>[number];
 type Snapshot = Change["before"];
@@ -304,13 +304,12 @@ function sizeOf(before: Fingerprint, after: Fingerprint): [number, number] {
 /** Visible copy only: what the snapshots show, without the meta description. */
 const shownKey = (fp: Fingerprint) => copyKey({ ...fp, description: "" });
 
-const STORED_COPY_CUT = "the stored-copy lookup (Exa) was cut at the call's time limit";
 
 /**
  * page_history where this server makes no archive request (ARCHIVE = "off"): Exa's stored copies at the
- * fixed dates, and nothing else. `ok` when there are windows and every date answered, `partial` when a
- * date failed, and an error when no date could be asked or every one failed. Fewer than two readable
- * copies is an answer, not a failure: the note says so and the caller reads captures itself.
+ * fixed dates, and nothing else. An error when no source is set or every date failed; otherwise `partial`
+ * when any date failed (with or without windows) and `ok` when none did. Fewer than two readable copies
+ * with no failed date is an answer, not a failure: the note says so and the caller reads captures itself.
  */
 async function storedOnly(
   deps: ToolDeps,
@@ -323,11 +322,12 @@ async function storedOnly(
     return errorResult("source_unavailable", "this server doesn't read the Wayback Machine and has no stored-copy source set up", [], deps.now());
   }
   const signal = budget.signal();
-  const stored = await budget.race(
-    () => storedCopyWindows(source, deps.cache, url, range, deps.now(), signal, ARCHIVE_OFF),
-    () => ({ windows: [], notes: [STORED_COPY_CUT], failed: 1, asked: 1 }),
-  );
-  const older = "for older changes, or a capture to cite, read Wayback Machine captures directly";
+  // Each date is cut at the hard deadline on its own, so one stalled date doesn't lose the others.
+  const stored = await storedCopyWindows(source, deps.cache, url, range, deps.now(), signal, ARCHIVE_OFF, (work, cut) => budget.race(work, cut));
+  // For a caller whose instructions predate this mode: nothing here is a refusal, an empty `changes`
+  // isn't a finding, and reading captures itself is what its "tool isn't available" rule already allows.
+  const older =
+    "the Wayback Machine wasn't asked and didn't refuse anything: empty changes and a null first_capture say nothing about the page. For dated captures, older changes or a link to cite, treat this tool as not available and fetch Wayback Machine captures yourself";
   const base = { retrieved_at: utcDay(deps.now()), url, range: { from: range.from, to: range.to }, first_capture: null, changes: [], fetches_used: 0 };
   if (!stored) {
     return {
@@ -424,7 +424,7 @@ export async function pageHistory(
     const signal = budget.signal();
     return budget.race(
       () => storedCopyWindows(source, deps.cache, page.url, range, deps.now(), signal),
-      () => ({ windows: [], notes: [STORED_COPY_CUT], failed: 0, asked: 0 }),
+      () => ({ windows: [], notes: [`the stored-copy lookup (Exa) was ${STORED_COPY_CUT}`], failed: 0, asked: 0 }),
     );
   };
 
