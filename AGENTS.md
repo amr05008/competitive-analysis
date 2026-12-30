@@ -13,7 +13,10 @@ versions ship together, except 0.2.4, 0.2.5 and 0.2.6: Claude-only releases (two
 of which changes what the ChatGPT zip carries, so ChatGPT stays on 0.2.3. 0.2.7 changes
 `SKILL.md` (stop when a source refuses a request) and hasn't been uploaded to ChatGPT.
 0.2.8 tells the skill how to report `page_history`'s stored-copy windows (Exa, when the
-archive gives nothing to read) and discloses Exa in the README and listing.
+archive gives nothing to read) and discloses Exa in the README and listing; Claude's directory
+refused it (and 0.2.7) under its anti-bot-evasion rule, most likely for the README's account of
+the archive relay. Since 2026-12-29 the server runs with `ARCHIVE = "off"`: `page_history`
+answers from Exa alone and the relay is unused. 0.2.9 says so in the README and listing.
 **0.2.3 is live in ChatGPT's plugin directory since 2026-11-17**
 (`chatgpt.com/plugins/plugin_asdk_app_6ae934b3a1648191b35968ae36210e13`). **0.2.6 is live in
 Claude's plugin directory since 2026-12-21** (`claude.ai/customize/plugins/id/ddfbccf4-9d98-4320-9c83-653cd1d228b9%40anthropic-plugin-directory`),
@@ -80,9 +83,9 @@ the old name as history.
 - `server/`: the plugin's MCP server (Cloudflare Worker). Public code, never in the zip. The
   tool contract in `server/src/contract/` changes additively only, and `npm test` enforces
   it. Never log tool inputs.
-- `relay/`: a Vercel Function (Hobby) that makes the server's Wayback Machine requests,
-  because the archive rate-limits Cloudflare's network. Token-gated, logs nothing, never in
-  the zip.
+- `relay/`: a Vercel Function (Hobby) that made the server's Wayback Machine requests. Unused
+  since 2026-12-29, when the server's archive path was switched off; kept with that path.
+  Token-gated, logs nothing, never in the zip.
 - Each uploaded zip's commit is tagged `v<version>`. The build refuses to zip a tagged
   version from different files.
 - This repo is Aaron's only public competitive-analysis plugin. The February 2026 Claude

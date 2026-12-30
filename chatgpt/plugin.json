@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "competitive-analysis",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Evidence-graded teardown of one company: positioning history, job-listing mining, contradictions, absence as evidence, and a label on every claim.",
   "author": {
     "name": "Aaron Roy",
@@ -23,7 +23,7 @@
       "interface": {
         "displayName": "Competitive Analysis",
         "shortDescription": "Research companies and URLs",
-        "longDescription": "The Competitive Analysis plugin helps founders, product people and business analysts tear down companies and landing pages to understand positioning, product capabilities, and company growth.\n\nHow it works:\n- You name a company and/or a landing page\n- The report dates changes in positioning and pricing from Wayback Machine captures, reads the company's own job listings for what it's actually building, reconciles sources that disagree, and treats silence as evidence.\n- The plugin's own server does the fetching a browser struggles with: it finds the captures where a page's copy changed, reads the company's public job board, counts Hacker News discussion by year, and pulls Form D fundraising notices from SEC EDGAR. It reads public sources and keeps no personal data; when its search of the Wayback Machine's history finds no readable capture in the range asked about, it asks Exa, a search API, for the page's recent titles and headings. If it's busy, the teardown carries on with ChatGPT's own browsing.\n- You get a teardown where every claim carries a source, a date, and a VERIFIED / COMPANY-CLAIMED / ESTIMATE label\n\nThis plugin researches companies, not people. To get the most from this plugin, you should have the Clay plugin enabled, but it will also be valuable without that turned on.",
+        "longDescription": "The Competitive Analysis plugin helps founders, product people and business analysts tear down companies and landing pages to understand positioning, product capabilities, and company growth.\n\nHow it works:\n- You name a company and/or a landing page\n- The report compares recent homepage and pricing-page headings, dates changes when the app can read archived captures, reads the company's own job listings for what it's actually building, reconciles sources that disagree, and treats silence as evidence.\n- The plugin's own server does the fetching a browser struggles with: it compares a page's recent stored copies, reads the company's public job board, counts Hacker News discussion by year, and pulls Form D fundraising notices from SEC EDGAR. It reads public sources, caches public results and keeps usage counts without caller identifiers; for page history it asks Exa, a search API, for the page's recent titles and headings. If it's busy, the teardown carries on with ChatGPT's own browsing.\n- You get a teardown where every claim carries a source, a date, and a VERIFIED / COMPANY-CLAIMED / ESTIMATE label\n\nThis plugin researches companies, not people. To get the most from this plugin, you should have the Clay plugin enabled, but it will also be valuable without that turned on.",
         "developerName": "Aaron Roy",
         "category": "Business & Operations",
         "capabilities": [
@@ -95,7 +95,7 @@
         "commerce": false
       },
       "publication": {
-        "release_notes": "When the server's search of the Wayback Machine's history finds no readable capture in the range asked about, or is rate-limited before finding one, the page history tool now falls back to Exa, a search API, for the page's title and headings as stored by up to four dates in that range. The page address goes to Exa under the author's account. A difference found that way is reported as stored copies that differ between two dates, labeled ESTIMATE: there is no capture to open, and the page may have changed earlier. The README and privacy page say so. The other three tools are unchanged."
+        "release_notes": "The plugin's server no longer reads the Wayback Machine. The page history tool now answers from Exa, a search API: it compares the page's title and headings as stored by up to four recent lookup dates, and a difference between two of them is labeled ESTIMATE. The relay the server used for archive requests is out of use, and the README no longer describes it. Where the app's own fetch tool can read archived captures, the skill still uses them for older history and says so when it can't."
       }
     }
   }
